@@ -33,7 +33,7 @@ type CreateCheckoutSessionInput = {
  * PaymentsService
  *
  * Integração com Stripe para processamento de pagamentos.
- * - Checkout Session hospedada para pagamentos online da loja
+ * - Checkout Session hospedada legada para pedidos antigos da loja
  * - PaymentIntent legado para fluxos internos que ainda dependem dele
  * - Refund completo ou parcial
  */

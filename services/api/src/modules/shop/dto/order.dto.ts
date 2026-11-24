@@ -68,7 +68,7 @@ export class CreateOrderDto {
 
   @IsOptional()
   @IsString()
-  paymentIntentId?: string; // Se já criou Intent via /checkout/init
+  paymentIntentId?: string; // Campo legado de pagamentos online
 }
 
 /**

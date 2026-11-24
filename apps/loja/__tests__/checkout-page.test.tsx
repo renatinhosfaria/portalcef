@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,8 +137,10 @@ describe('CheckoutPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('inicia checkout online, limpa carrinho e redireciona para o Stripe', async () => {
+  it('gera voucher presencial para pronta entrega sem iniciar checkout online', async () => {
     render(<CheckoutPage />);
+
+    expect(screen.queryByRole('button', { name: /pagar online/i })).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Nome Completo'), {
       target: { value: 'Maria Silva' },
@@ -143,11 +148,11 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText('Telefone'), {
       target: { value: '(11) 98765-4321' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /pagar online/i }));
+    fireEvent.click(screen.getByRole('button', { name: /gerar voucher presencial/i }));
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
-        '/api/shop/checkout/init',
+        '/api/shop/orders/school-1',
         expect.objectContaining({
           method: 'POST',
           body: JSON.stringify({
@@ -168,11 +173,14 @@ describe('CheckoutPage', () => {
     });
 
     await waitFor(() => {
-      expect(mocks.clearCart).toHaveBeenCalledTimes(1);
-      expect(mocks.locationAssign).toHaveBeenCalledWith(
-        'https://checkout.stripe.com/c/pay/cs_test_123',
-      );
+      expect(screen.getByText('#123456')).toBeTruthy();
     });
+
+    expect(fetch).not.toHaveBeenCalledWith(
+      '/api/shop/checkout/init',
+      expect.any(Object),
+    );
+    expect(mocks.locationAssign).not.toHaveBeenCalled();
   });
 
   it('exibe erro de estoque sem oferecer conversao automatica para pre-venda', async () => {
@@ -325,7 +333,7 @@ describe('CheckoutPage', () => {
     );
   });
 
-  it('bloqueia pagamento online quando há item de pré-venda', async () => {
+  it('mantém o voucher como única ação quando há item de pré-venda', async () => {
     mocks.cartItems.splice(0, mocks.cartItems.length, {
       variantId: 'variant-pre-venda',
       productName: 'Moletom',
@@ -339,14 +347,8 @@ describe('CheckoutPage', () => {
 
     render(<CheckoutPage />);
 
-    const onlineButton = screen.getByRole('button', { name: /pagamento online/i });
-    expect((onlineButton as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(onlineButton);
-
-    expect(fetch).not.toHaveBeenCalledWith(
-      '/api/shop/checkout/init',
-      expect.any(Object),
-    );
+    expect(screen.queryByRole('button', { name: /pagamento online/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /gerar voucher de pré-venda/i })).toBeTruthy();
     expect(screen.getByText(/Itens de pré-venda geram voucher/i)).toBeTruthy();
   });
 
@@ -418,8 +420,6 @@ describe('CheckoutPage', () => {
   });
 
   it('nao converte pronta entrega sem estoque para pre-venda automaticamente', () => {
-    const { readFileSync } = require('node:fs');
-    const { join } = require('node:path');
     const source = readFileSync(join(process.cwd(), 'app/checkout/page.tsx'), 'utf8');
 
     expect(source).not.toContain('Deseja transformar esse item em pré-venda');

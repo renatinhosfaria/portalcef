@@ -2814,15 +2814,9 @@ describe("Escopo tenant da loja", () => {
 });
 
 describe("Controller público da loja", () => {
-  it("inicializa checkout Stripe pelo service de pedidos", async () => {
+  it("recusa novos checkouts online e preserva o checkout de eventos", async () => {
     const ordersService = {
-      createCheckout: jest.fn().mockResolvedValue({
-        orderId: "order-1",
-        orderNumber: "123456",
-        totalAmount: 4500,
-        expiresAt: new Date("2026-04-28T12:30:00Z"),
-        checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_123",
-      }),
+      createCheckout: jest.fn(),
     };
     const controller = new ShopPublicController(
       {} as never,
@@ -2831,31 +2825,13 @@ describe("Controller público da loja", () => {
       {} as never,
     );
 
-    const result = await controller.initCheckout({
-      schoolId: "11111111-1111-4111-8111-111111111111",
-      unitId: "22222222-2222-4222-8222-222222222222",
-      customerName: "Maria Silva",
-      customerPhone: "11987654321",
-      items: [
-        {
-          variantId: "33333333-3333-4333-8333-333333333333",
-          quantity: 1,
-          studentName: "João Silva",
-        },
-      ],
-    } as never);
-
-    expect(result).toEqual({
-      success: true,
-      data: expect.objectContaining({
-        checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_123",
+    await expect(controller.initCheckout({} as never)).rejects.toMatchObject({
+      status: 410,
+      response: expect.objectContaining({
+        code: "SHOP_ONLINE_PAYMENT_DISABLED",
       }),
     });
-    expect(ordersService.createCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        customerPhone: "11987654321",
-      }),
-    );
+    expect(ordersService.createCheckout).not.toHaveBeenCalled();
   });
 
   it("cria pré-venda pública pelo service de pedidos", async () => {

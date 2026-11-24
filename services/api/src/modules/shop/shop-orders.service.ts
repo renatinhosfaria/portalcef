@@ -484,7 +484,8 @@ export class ShopOrdersService {
   /**
    * POST /shop/checkout/init
    *
-   * Cria pedido online, reserva estoque por 30 minutos e gera Checkout Session.
+   * Fluxo legado de checkout online da loja, mantido para conciliação de
+   * pedidos antigos. A rota pública não aceita novos checkouts.
    */
   async createCheckout(dto: CreateOrderDto) {
     const db = getDb();

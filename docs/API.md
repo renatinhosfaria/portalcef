@@ -807,18 +807,13 @@ Registra interesse em produtos sem estoque.
 
 #### POST `/shop/checkout/init`
 
-Inicializa pagamento online no Stripe Checkout. Recebe o mesmo contrato de criação de pedido público, reserva o estoque por 30 minutos e retorna a URL hospedada do Stripe.
+O pagamento online da loja está desativado. A rota é mantida para informar clientes antigos e responde `410 Gone` com o código `SHOP_ONLINE_PAYMENT_DISABLED`. Novos pedidos da loja devem usar o voucher presencial. O pagamento online continua disponível no módulo de eventos.
 
 ```json
 {
-  "success": true,
-  "data": {
-    "orderId": "uuid",
-    "orderNumber": "123456",
-    "totalAmount": 17000,
-    "expiresAt": "2026-04-28T12:30:00.000Z",
-    "checkoutUrl": "https://checkout.stripe.com/c/pay/..."
-  }
+  "statusCode": 410,
+  "code": "SHOP_ONLINE_PAYMENT_DISABLED",
+  "message": "O pagamento online está desativado na loja. Gere um voucher para pagar na retirada. Pagamentos online estão disponíveis somente em eventos."
 }
 ```
 

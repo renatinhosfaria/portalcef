@@ -5,7 +5,8 @@ const API_URL = process.env.API_INTERNAL_URL || "http://localhost:3001";
 /**
  * POST /api/shop/checkout/init
  *
- * Inicializa checkout online no Stripe.
+ * Mantido para clientes antigos. A API responde 410 porque o pagamento
+ * online da loja está desativado. Pagamentos online continuam em eventos.
  */
 export async function POST(request: NextRequest) {
   try {

@@ -189,6 +189,7 @@ Invariantes obrigatórias:
 | Pagamento não baixa estoque duas vezes | Segunda confirmação concorrente recebe erro de status/conflito sem alterar estoque. |
 | Pagamentos conciliam o total | Soma de pagamentos deve ser igual a `totalAmount`, inclusive quando houver `BRINDE`. |
 | Venda presencial é atômica | Baixa de estoque, pedido, itens, ledger e pagamentos entram ou saem juntos. |
+| Pagamento online da loja está desativado | Novos checkouts da loja respondem `410` com `SHOP_ONLINE_PAYMENT_DISABLED`; o checkout de eventos continua disponível. |
 | Estorno pago é idempotente | Cada pedido possui um único registro de estorno; a mesma chave determinística é enviada ao Stripe em todas as tentativas. |
 | Falha de estorno preserva o pedido | O pedido e o estoque só mudam depois de o Stripe confirmar `succeeded`; falha deixa o pedido `PAGO` e o estorno em `ERRO` para retry administrativo. |
 | Webhook reconcilia estorno | `charge.refunded` atualiza o registro de estorno, cancela o pedido e recompõe o estoque sem duplicar movimentos. |
@@ -203,6 +204,7 @@ Testes obrigatórios:
 | Camada | Arquivo alvo | Casos mínimos |
 | --- | --- | --- |
 | API | `services/api/src/modules/shop/shop-orders.service.spec.ts` | Criação rollbacka reserva se insert de pedido/itens falhar. |
+| API | `services/api/src/modules/shop/shop-regressions.spec.ts` | Endpoint público de checkout da loja recusa novos pagamentos online sem chamar o serviço de pedidos. |
 | API | `services/api/src/modules/shop/shop-orders.service.spec.ts` | Confirmação concorrente não duplica baixa nem pagamentos. |
 | API | `services/api/src/modules/shop/shop-orders.service.spec.ts` | Confirmação de pedidos diferentes com mesmo estoque usa lock de inventário. |
 | API | `services/api/src/modules/shop/shop-regressions.spec.ts` | `POST /shop/orders/pre-venda` cria `PRE_VENDA` em `AGUARDANDO_PAGAMENTO` sem reserva de estoque. |
@@ -266,7 +268,7 @@ Invariantes obrigatórias:
 | Proxy preserva basePath | `loja-admin` chama rotas internas com `/loja-admin` quando necessário. |
 | Proxy preserva autenticação | Rotas internas encaminham cookies e usam `API_INTERNAL_URL`. |
 | Voucher público usa contrato real | Responsável, telefone e email vêm de `customer.name`, `customer.phone`, `customer.email`. |
-| Checkout misto usa contrato real | Itens `PRONTA_ENTREGA` e `PRE_VENDA` geram vouchers separados, fallback de estoque usa o erro da API e pagamento online fica bloqueado com pré-venda. |
+| Checkout misto usa contrato real | Itens `PRONTA_ENTREGA` e `PRE_VENDA` geram vouchers separados, e o fallback de estoque usa o erro da API. |
 | Testes de fonte protegem contratos | Testes podem inspecionar fonte quando renderização completa for cara, desde que validem o contrato real. |
 
 Testes obrigatórios:
@@ -275,7 +277,7 @@ Testes obrigatórios:
 | --- | --- | --- |
 | loja | `apps/loja/__tests__/loja.test.ts` | Voucher usa `orderData.customer.name` e `orderData.customer.phone`. |
 | loja | `apps/loja/__tests__/carrinho-page.test.tsx` | Total renderizado bate com subtotais. |
-| loja | `apps/loja/__tests__/checkout-page.test.tsx` | Checkout cria vouchers separados, converte item sem estoque para pré-venda e bloqueia pagamento online com `PRE_VENDA`. |
+| loja | `apps/loja/__tests__/checkout-page.test.tsx` | Checkout cria vouchers separados e converte item sem estoque para pré-venda. |
 | loja-admin | `apps/loja-admin/__tests__/dashboard-source.test.ts` | Dashboard lê `result.data.stats` e `result.data.recentOrders`. |
 | loja-admin | `apps/loja-admin/__tests__/pedidos-source.test.ts` | Páginas de pedidos usam contrato real de pedidos e pagamentos. |
 | loja-admin | `apps/loja-admin/__tests__/storage-upload-route.test.ts` | Proxy de upload preserva cookies e URL interna. |

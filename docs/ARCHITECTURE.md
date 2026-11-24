@@ -76,7 +76,7 @@ Data Layer
 | **Drizzle ORM** | 0.38.2  | ORM type-safe     |
 | **ioredis**     | 5.4.2   | Cliente Redis     |
 | **bcrypt**      | 5.1.1   | Hashing de senhas |
-| **Stripe**      | 20.1.2  | Pagamentos (Shop) |
+| **Stripe**      | 20.1.2  | Pagamentos de eventos e conciliação legada da loja |
 | **BullMQ**      | 5.28.4  | Job queue (conversao de documentos) |
 | **AWS SDK S3**  | -       | Storage de arquivos (MinIO) |
 

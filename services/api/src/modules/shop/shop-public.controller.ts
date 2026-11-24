@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  GoneException,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
@@ -209,18 +210,17 @@ export class ShopPublicController {
   /**
    * POST /shop/checkout/init
    *
-   * Cria pedido online e inicializa Checkout hospedado do Stripe.
-   * A confirmação de pagamento acontece somente pelo webhook Stripe.
+   * O pagamento online da loja foi desativado.
+   * O pagamento online continua disponível somente no módulo de eventos.
    */
   @Post("checkout/init")
   @Throttle({ strict: { limit: 50, ttl: 3600000 } }) // 50 checkouts por hora
-  @HttpCode(HttpStatus.CREATED)
-  async initCheckout(@Body() dto: CreateOrderDto) {
-    const result = await this.ordersService.createCheckout(dto);
-
-    return {
-      success: true,
-      data: result,
-    };
+  @HttpCode(HttpStatus.GONE)
+  async initCheckout(@Body() _dto: CreateOrderDto) {
+    throw new GoneException({
+      code: "SHOP_ONLINE_PAYMENT_DISABLED",
+      message:
+        "O pagamento online está desativado na loja. Gere um voucher para pagar na retirada. Pagamentos online estão disponíveis somente em eventos.",
+    });
   }
 }

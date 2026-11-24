@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CreditCard, FileText, Info, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, FileText, Info, Loader2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
@@ -36,7 +36,7 @@ export default function CheckoutPage() {
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [processingAction, setProcessingAction] = useState<'online' | 'voucher' | null>(null);
+  const [processingAction, setProcessingAction] = useState<'voucher' | null>(null);
   const [orderCreated, setOrderCreated] = useState(false);
   const [createdOrders, setCreatedOrders] = useState<CreatedOrder[]>([]);
   const [createdPhone, setCreatedPhone] = useState('');
@@ -111,57 +111,6 @@ export default function CheckoutPage() {
         customerPhone: phoneDigits,
       },
     };
-  };
-
-  const handleOnlinePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (hasPreVenda) {
-      showToast({
-        message: 'Itens de pré-venda geram voucher para pagamento na retirada.',
-        type: 'error',
-      });
-      return;
-    }
-
-    const orderPayload = buildOrderPayload(prontaEntregaItems);
-    if (!orderPayload) return;
-
-    setProcessingAction('online');
-
-    try {
-      const response = await fetch('/api/shop/checkout/init', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderPayload.payload)
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success || !result.data) {
-        if (response.status === 429) {
-          showToast({ message: 'Muitos pedidos. Aguarde alguns minutos e tente novamente.', type: 'error' });
-          return;
-        }
-        throw new Error(result.error?.message || 'Erro ao iniciar pagamento online');
-      }
-
-      const { checkoutUrl } = result.data;
-
-      if (!checkoutUrl) {
-        throw new Error('Stripe não retornou o link de pagamento.');
-      }
-
-      setOrderCreated(true);
-      clearCart();
-      window.location.assign(checkoutUrl);
-    } catch (err: unknown) {
-      console.error('Erro no pagamento online:', err);
-      const message = err instanceof Error ? err.message : 'Erro ao iniciar pagamento online';
-      showToast({ message, type: 'error' });
-    } finally {
-      setProcessingAction(null);
-    }
   };
 
   const handleVoucherSubmit = async () => {
@@ -340,14 +289,20 @@ export default function CheckoutPage() {
       </header>
 
       <main className="max-w-2xl mx-auto p-4">
-        <form onSubmit={handleOnlinePayment} className="space-y-4">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleVoucherSubmit();
+          }}
+          className="space-y-4"
+        >
           {/* Info Box */}
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex gap-3">
             <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-sm">
               <p className="font-medium text-amber-800 mb-1">Como funciona?</p>
               <p className="text-amber-700">
-                Produtos de pronta entrega podem gerar voucher ou pagamento online. Válido por 7 dias. Itens de pré-venda geram reserva para pagamento na retirada.
+                Gere um voucher para retirar os produtos e pagar presencialmente na escola. Válido por 7 dias. Itens de pré-venda geram reserva para pagamento na retirada.
               </p>
             </div>
           </div>
@@ -441,34 +396,14 @@ export default function CheckoutPage() {
               <p className="text-xs text-slate-400 mt-2">
                 {hasPreVenda
                   ? 'Itens de pré-venda geram voucher para pagamento na retirada.'
-                  : 'Pagamento online confirmado automaticamente pelo Stripe.'}
+                  : 'Pagamento presencial na retirada, conforme as instruções do voucher.'}
               </p>
             </div>
           </div>
 
-          {/* Online payment */}
+          {/* Voucher */}
           <button
             type="submit"
-            disabled={processing || hasPreVenda}
-            className="w-full bg-[#A3D154] text-white font-medium py-3 rounded-lg hover:bg-[#8FBD3F] transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {processingAction === 'online' ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Abrindo pagamento...
-              </>
-            ) : (
-              <>
-                <CreditCard className="w-5 h-5" />
-                {hasPreVenda ? 'Pagamento online indisponível para pré-venda' : 'Pagar online'}
-              </>
-            )}
-          </button>
-
-          {/* Voucher fallback */}
-          <button
-            type="button"
-            onClick={handleVoucherSubmit}
             disabled={processing}
             className="w-full bg-white text-slate-700 border border-slate-200 font-medium py-3 rounded-lg hover:bg-slate-50 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >

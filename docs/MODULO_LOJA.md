@@ -13,12 +13,12 @@ O **CEF Shop** é um sistema de loja online para venda de uniformes escolares e 
 ### Características Principais
 
 - **Catálogo Público**: Produtos organizados por categoria, tamanho e disponibilidade
-- **Pedidos com Voucher e Checkout Online**: pagamento presencial ou Checkout hospedado via Stripe
+- **Pedidos com Voucher**: pagamento presencial na escola e retirada conforme as instruções do voucher
 - **Gestão de Estoque**: Controle de estoque por unidade + variante (tamanho)
 - **Multi-Tenant**: Isolamento de produtos, estoque e pedidos por escola/unidade
 - **Lista de Interesse**: Registro de interesse em produtos sem estoque
 - **Administração**: Dashboard completo para gerentes administrarem produtos, estoque e pedidos
-- **Integração Stripe**: Checkout online com reserva temporária e confirmação por webhook
+- **Integração Stripe legada**: conciliação de pedidos antigos por webhook; novos pagamentos online ficam no módulo de eventos
 
 ---
 
@@ -420,7 +420,7 @@ const disponivel = inventory.quantity - inventory.reserved_quantity;
 | POST   | `/shop/orders`                         | Criar pedido (voucher) - Rate limited  |
 | GET    | `/shop/orders/:orderNumber?phone=XXX`  | Visualizar pedido (requer telefone)    |
 | POST   | `/shop/interest`                       | Registrar interesse                    |
-| POST   | `/shop/checkout/init` (futuro)         | Iniciar checkout Stripe                |
+| POST   | `/shop/checkout/init`                  | Retorna 410: pagamento online desativado |
 
 ### Administrativos (requer Auth + RBAC + Tenant)
 
@@ -520,29 +520,13 @@ if (order.unitId !== session.unitId && session.role !== 'diretora_geral') {
 
 ## Integração Stripe
 
-### Fluxo Online
+O pagamento online da loja está desativado. O checkout público da loja gera
+voucher presencial com validade de 7 dias, e o pagamento é confirmado pela
+equipe da escola na retirada.
 
-O checkout online usa Stripe Checkout hospedado para pagamentos únicos com cartão e PIX. O retorno do navegador não confirma pagamento; a confirmação válida vem apenas do webhook Stripe.
-
-```
-1. Cliente preenche carrinho
-   ↓
-2. POST /shop/checkout/init
-   → Cria pedido AGUARDANDO_PAGAMENTO
-   → Reserva estoque por 30 minutos
-   → Cria Checkout Session no Stripe
-   → Retorna checkoutUrl
-   ↓
-3. Frontend redireciona para Stripe Checkout
-   ↓
-4. Webhook Stripe confirma pagamento
-   → Baixa reserva em transação
-   → Status: PAGO
-   ↓
-5. Cliente retira na escola
-```
-
-O voucher presencial continua disponível como fallback público e mantém validade de 7 dias.
+O `PaymentsService` e os webhooks continuam ativos para conciliar pedidos
+antigos da loja. O pagamento online de novos pedidos permanece disponível no
+módulo de eventos.
 
 ### Variáveis de Ambiente
 
