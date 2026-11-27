@@ -11,6 +11,7 @@ import { ShopInterestService } from "./shop-interest.service";
 import { ShopLocationsService } from "./shop-locations.service";
 import { ShopExpirationJob } from "./jobs/shop-expiration.job";
 import { ShopSettingsService } from "./shop-settings.service";
+import { ShopReportsService } from "./shop-reports.service";
 import { PaymentsModule } from "../payments/payments.module";
 
 @Module({
@@ -29,6 +30,7 @@ import { PaymentsModule } from "../payments/payments.module";
     ShopLocationsService,
     ShopSettingsService,
     ShopExpirationJob,
+    ShopReportsService,
   ],
   exports: [
     ShopProductsService,
@@ -37,6 +39,7 @@ import { PaymentsModule } from "../payments/payments.module";
     ShopInterestService,
     ShopLocationsService,
     ShopSettingsService,
+    ShopReportsService,
   ],
 })
 export class ShopModule {}

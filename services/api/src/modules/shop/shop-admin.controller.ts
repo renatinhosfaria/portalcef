@@ -12,6 +12,7 @@ import {
   HttpStatus,
   BadRequestException,
   Req,
+  Optional,
 } from "@nestjs/common";
 import { ExactRoles, Roles } from "../../common/decorators/roles.decorator";
 import { AuthGuard } from "../../common/guards/auth.guard";
@@ -29,12 +30,14 @@ import {
   InterestFiltersDto,
   ListOrdersDto,
   UpdateSettingsDto,
+  ReportFiltersDto,
 } from "./dto";
 import { ShopProductsService } from "./shop-products.service";
 import { ShopInventoryService } from "./shop-inventory.service";
 import { ShopOrdersService } from "./shop-orders.service";
 import { ShopInterestService } from "./shop-interest.service";
 import { ShopSettingsService } from "./shop-settings.service";
+import { ShopReportsService } from "./shop-reports.service";
 import {
   getDb,
   shopProducts,
@@ -89,10 +92,60 @@ export class ShopAdminController {
     private readonly ordersService: ShopOrdersService,
     private readonly interestService: ShopInterestService,
     private readonly settingsService: ShopSettingsService,
+    @Optional() private readonly reportsService?: ShopReportsService,
   ) { }
 
   private ensureTenantContext(user: UserContext) {
     assertShopTenantScope(createShopTenantScope(user));
+  }
+
+  // ==================== RELATÓRIOS ====================
+
+  private reportFilters(query: ReportFiltersDto) {
+    if (!this.reportsService) throw new Error("Serviço de relatórios indisponível");
+    return query;
+  }
+
+  @Get("reports/sales")
+  @Roles("master", "diretora_geral", "gerente_unidade", "gerente_financeiro", "auxiliar_administrativo")
+  async getSalesReport(@Req() req: { user: UserContext }, @Query() query: ReportFiltersDto) {
+    try {
+      const filters = this.reportFilters(query);
+      return { success: true, data: await this.reportsService!.getSalesReport(filters, createShopTenantScope(req.user)) };
+    } catch (error) {
+      if (error instanceof Error && (error.message.includes("Data") || error.message.includes("startDate"))) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Get("reports/inventory")
+  @Roles("master", "diretora_geral", "gerente_unidade", "gerente_financeiro", "auxiliar_administrativo")
+  async getInventoryReport(@Req() req: { user: UserContext }, @Query() query: ReportFiltersDto) {
+    try {
+      const filters = this.reportFilters(query);
+      return { success: true, data: await this.reportsService!.getInventoryReport(filters, createShopTenantScope(req.user)) };
+    } catch (error) {
+      if (error instanceof Error && (error.message.includes("Data") || error.message.includes("startDate"))) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Get("reports/interest")
+  @Roles("master", "diretora_geral", "gerente_unidade", "gerente_financeiro", "auxiliar_administrativo")
+  async getInterestReport(@Req() req: { user: UserContext }, @Query() query: ReportFiltersDto) {
+    try {
+      const filters = this.reportFilters(query);
+      return { success: true, data: await this.reportsService!.getInterestReport(filters, createShopTenantScope(req.user)) };
+    } catch (error) {
+      if (error instanceof Error && (error.message.includes("Data") || error.message.includes("startDate"))) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   // ==================== DASHBOARD ====================

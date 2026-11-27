@@ -10,7 +10,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiFetch } from '../../lib/api';
 
@@ -33,12 +33,32 @@ interface PreSaleSummaryItem {
 const PRE_SALE_ERROR_MESSAGE = 'Não foi possível carregar o relatório de pré-venda';
 
 type TabType = 'vendas' | 'estoque' | 'interesse' | 'pre-venda';
+type ReportData = {
+  totalOrders?: number;
+  totalAmount?: number;
+  totalItems?: number;
+  summary?: Record<string, number>;
+  totalRequests?: number;
+  byStatus?: Record<string, number>;
+  items?: Array<Record<string, unknown>>;
+};
+
+const formatDate = (date: Date) => date.toISOString().slice(0, 10);
+const initialStart = formatDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+const initialEnd = formatDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0));
 
 export default function RelatoriosPage() {
   const [activeTab, setActiveTab] = useState<TabType>('vendas');
   const [loading, setLoading] = useState(true);
   const [preSaleReport, setPreSaleReport] = useState<PreSaleSummaryItem[] | null>(null);
   const [preSaleError, setPreSaleError] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState(initialStart);
+  const [endDate, setEndDate] = useState(initialEnd);
+  const [report, setReport] = useState<ReportData | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const periodRef = useRef({ start: initialStart, end: initialEnd });
+  periodRef.current = { start: startDate, end: endDate };
 
   const loadPreSaleReport = useCallback(async () => {
     setPreSaleError(null);
@@ -65,6 +85,27 @@ export default function RelatoriosPage() {
   useEffect(() => {
     void loadPreSaleReport().finally(() => setLoading(false));
   }, [loadPreSaleReport]);
+
+  const loadReport = useCallback(async (tab: Exclude<TabType, 'pre-venda'>, start: string, end: string) => {
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      if (!start || !end || start > end) throw new Error('Período inválido');
+      const response = await apiFetch(`/api/shop/admin/reports/${tab === 'vendas' ? 'sales' : tab}?startDate=${encodeURIComponent(start)}&endDate=${encodeURIComponent(end)}`);
+      const payload = await response.json() as { success?: boolean; data?: ReportData };
+      if (!response.ok || !payload.success || !payload.data) throw new Error('Falha ao carregar relatório');
+      setReport(payload.data);
+    } catch (error) {
+      console.error('Erro ao carregar relatório:', error);
+      setReport(null);
+      setReportError(error instanceof Error && error.message === 'Período inválido' ? error.message : 'Não foi possível carregar o relatório');
+    } finally { setReportLoading(false); }
+  }, []);
+
+  useEffect(() => { if (activeTab !== 'pre-venda') void loadReport(activeTab, periodRef.current.start, periodRef.current.end); }, [activeTab, loadReport]);
+
+  const applyPeriod = () => { if (activeTab !== 'pre-venda') void loadReport(activeTab, startDate, endDate); };
+
 
   const tabs = [
     { id: 'vendas' as TabType, label: 'Vendas', icon: TrendingUp },
@@ -127,23 +168,28 @@ export default function RelatoriosPage() {
         ))}
       </div>
 
-      {/* Tab Content */}
       {activeTab !== 'pre-venda' && (
-        <div className="admin-card">
-          <div className="flex items-start gap-3">
-            <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0">
-              <BarChart3 className="w-6 h-6 text-slate-500" />
+        <div className="space-y-6">
+          <form className="admin-card flex flex-col sm:flex-row gap-3 sm:items-end" onSubmit={(event) => { event.preventDefault(); applyPeriod(); }}>
+            <label className="text-sm text-slate-600">Data inicial<input aria-label="Data inicial" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="block mt-1 border rounded px-2 py-1" /></label>
+            <label className="text-sm text-slate-600">Data final<input aria-label="Data final" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="block mt-1 border rounded px-2 py-1" /></label>
+            <button className="btn-admin btn-admin-primary" type="submit">Aplicar período</button>
+          </form>
+          {reportLoading && <div className="admin-card text-slate-500">Carregando relatório...</div>}
+          {reportError && <div className="admin-card text-red-600">{reportError}</div>}
+          {!reportLoading && !reportError && report && (
+            <div className="admin-card space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div><p className="text-sm text-slate-500">{activeTab === 'interesse' ? 'Solicitações' : activeTab === 'estoque' ? 'Movimentações' : 'Pedidos'}</p><p className="text-2xl font-bold">{report.totalRequests ?? report.totalOrders ?? Object.values(report.summary ?? {}).reduce((sum, value) => sum + Math.abs(value), 0)}</p></div>
+                <div><p className="text-sm text-slate-500">Itens</p><p className="text-2xl font-bold">{report.totalItems ?? 0}</p></div>
+                {report.totalAmount !== undefined && <div><p className="text-sm text-slate-500">Valor total</p><p className="text-2xl font-bold">R$ {(report.totalAmount / 100).toFixed(2)}</p></div>}
+              </div>
+              <table className="w-full text-sm"><thead><tr className="text-left border-b"><th className="py-2">Produto</th><th className="py-2">Tamanho</th><th className="py-2 text-right">Quantidade</th></tr></thead><tbody>
+                {(report.items ?? []).map((item) => <tr key={String(item.variantId)} className="border-b"><td className="py-2">{String(item.productName ?? '')}</td><td className="py-2">{String(item.size ?? '')}</td><td className="py-2 text-right">{String(item.quantity ?? 0)}</td></tr>)}
+                {(report.items ?? []).length === 0 && <tr><td colSpan={3} className="py-6 text-center text-slate-500">Nenhum dado no período.</td></tr>}
+              </tbody></table>
             </div>
-            <div>
-              <h2 className="text-lg font-semibold text-slate-800">Relatório em preparação</h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Este relatório ainda não está disponível.
-              </p>
-              <p className="text-sm text-slate-500 mt-1">
-                Os dados serão exibidos quando a fonte correspondente estiver integrada à API.
-              </p>
-            </div>
-          </div>
+          )}
         </div>
       )}
 

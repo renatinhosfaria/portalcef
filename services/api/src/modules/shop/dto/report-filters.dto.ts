@@ -28,9 +28,9 @@ export function getReportDateRange(filters: ReportFiltersDto = {}): { start: Dat
   const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const defaultEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const start = filters.startDate ? parseDate(filters.startDate) : defaultStart;
-  const endInclusive = filters.endDate ? parseDate(filters.endDate) : new Date(defaultEnd.getTime() - 86400000);
-  if (start > endInclusive) throw new Error("startDate deve ser anterior ou igual a endDate");
-  const end = new Date(endInclusive);
-  end.setDate(end.getDate() + 1);
+  const end = filters.endDate ? parseDate(filters.endDate) : defaultEnd;
+  if (start >= end && !filters.endDate) throw new Error("startDate deve ser anterior ou igual a endDate");
+  if (filters.endDate) end.setDate(end.getDate() + 1);
+  if (start >= end) throw new Error("startDate deve ser anterior ou igual a endDate");
   return { start, end };
 }

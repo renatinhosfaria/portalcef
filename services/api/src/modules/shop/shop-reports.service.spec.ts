@@ -6,8 +6,8 @@ type MockDb = ReturnType<typeof makeDb>;
 
 jest.mock("@essencia/db", () => ({
   getDb: jest.fn(),
-  shopOrders: {}, shopOrderItems: {}, shopInventoryLedger: {}, shopInventory: {},
-  shopInterestRequests: {}, shopInterestItems: {}, shopProductVariants: {}, shopProducts: {},
+  shopOrders: { paidAt: "paidAt", createdAt: "orderCreatedAt", schoolId: "orderSchoolId", unitId: "orderUnitId", status: "orderStatus" }, shopOrderItems: {}, shopInventoryLedger: { createdAt: "ledgerCreatedAt", movementType: "movementType" }, shopInventory: { unitId: "inventoryUnitId" },
+  shopInterestRequests: { createdAt: "interestCreatedAt", schoolId: "interestSchoolId", unitId: "interestUnitId" }, shopInterestItems: {}, shopProductVariants: {}, shopProducts: {},
   and: jest.fn((...args) => ({ op: "and", args })),
   eq: jest.fn((...args) => ({ op: "eq", args })),
   gte: jest.fn((...args) => ({ op: "gte", args })),
@@ -58,6 +58,11 @@ describe("ShopReportsService", () => {
     });
     const query = db.query.shopOrders.findMany.mock.calls[0][0];
     expect(query.with.items.with.variant.with.product).toBe(true);
+    expect(JSON.stringify(query.where)).toContain("paidAt");
+    expect(JSON.stringify(query.where)).toContain("PAGO");
+    expect(JSON.stringify(query.where)).toContain("RETIRADO");
+    expect(JSON.stringify(query.where)).toContain("school");
+    expect(JSON.stringify(query.where)).toContain("unit");
   });
 
   it("retorna estoque agregado por movimentação e saldo atual", async () => {
@@ -72,6 +77,9 @@ describe("ShopReportsService", () => {
     const result = await service.getInventoryReport(filters, scope);
 
     expect(result.summary).toEqual({ ENTRADA: 10, VENDA_ONLINE: -2, VENDA_PRESENCIAL: 0, AJUSTE: 0, RESERVA: 0, LIBERACAO: 0 });
+    const query = db.query.shopInventory.findMany.mock.calls[0][0];
+    expect(JSON.stringify(query.where)).toContain("unit");
+    expect(JSON.stringify(query.with.ledger.where)).toContain("ledgerCreatedAt");
     expect(result.items).toEqual([{ productId: "product-1", productName: "Camiseta", variantId: "variant-1", size: "M", quantity: 8, reservedQuantity: 2, movements: { ENTRADA: 10, VENDA_ONLINE: -2, VENDA_PRESENCIAL: 0, AJUSTE: 0, RESERVA: 0, LIBERACAO: 0 } }]);
   });
 
@@ -83,11 +91,26 @@ describe("ShopReportsService", () => {
 
     const result = await service.getInterestReport(filters, scope);
 
+    const query = db.query.shopInterestRequests.findMany.mock.calls[0][0];
+    expect(JSON.stringify(query.where)).toContain("interestCreatedAt");
+    expect(JSON.stringify(query.where)).toContain("school");
+    expect(JSON.stringify(query.where)).toContain("unit");
     expect(result).toEqual({
       totalRequests: 2, totalItems: 4,
       byStatus: { PENDENTE: 1, CONTATADO: 1 },
       items: [{ productId: "product-1", productName: "Camiseta", variantId: "variant-1", size: "M", quantity: 4 }],
     });
+  });
+
+  it("usa a janela padrão por componentes de calendário", () => {
+    const original = Date;
+    jest.useFakeTimers();
+    jest.setSystemTime(new original(2026, 9, 31, 12));
+    const range = getReportDateRange({});
+    expect(range.start.getDate()).toBe(1);
+    expect(range.end.getDate()).toBe(1);
+    expect(range.end.getMonth()).toBe(10);
+    jest.useRealTimers();
   });
 
   it("mantém totais vazios quando não há dados", async () => {

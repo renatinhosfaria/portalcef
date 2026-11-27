@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   and, eq, gte, inArray, isNotNull, lt, getDb,
-  shopOrders, shopInventory, shopInterestRequests,
+  shopOrders, shopInventory, shopInventoryLedger, shopInterestRequests,
 } from "@essencia/db";
 import { assertShopTenantScope, isMasterShopScope, type ShopTenantScope } from "./shop-tenant-scope";
 import { getReportDateRange, type ReportFiltersDto } from "./dto/report-filters.dto";
@@ -9,6 +9,7 @@ import { getReportDateRange, type ReportFiltersDto } from "./dto/report-filters.
 const MOVEMENT_TYPES = ["ENTRADA", "VENDA_ONLINE", "VENDA_PRESENCIAL", "AJUSTE", "RESERVA", "LIBERACAO"] as const;
 type MovementType = (typeof MOVEMENT_TYPES)[number];
 type Scope = ShopTenantScope;
+type DateColumn = Parameters<typeof gte>[0];
 
 function emptyMovements(): Record<MovementType, number> {
   return Object.fromEntries(MOVEMENT_TYPES.map((type) => [type, 0])) as Record<MovementType, number>;
@@ -16,9 +17,15 @@ function emptyMovements(): Record<MovementType, number> {
 
 @Injectable()
 export class ShopReportsService {
-  private conditions(scope: Scope, table: typeof shopOrders | typeof shopInterestRequests, start: Date, end: Date) {
+  private conditions(
+    scope: Scope,
+    table: typeof shopOrders | typeof shopInterestRequests,
+    dateColumn: DateColumn,
+    start: Date,
+    end: Date,
+  ) {
     assertShopTenantScope(scope);
-    const conditions = [gte(table.createdAt === shopOrders.createdAt ? shopOrders.paidAt : table.createdAt, start), lt(table.createdAt === shopOrders.createdAt ? shopOrders.paidAt : table.createdAt, end)];
+    const conditions = [gte(dateColumn, start), lt(dateColumn, end)];
     if (!isMasterShopScope(scope)) {
       conditions.push(eq(table.schoolId, scope.schoolId!));
       if (scope.unitId) conditions.push(eq(table.unitId, scope.unitId));
@@ -30,7 +37,7 @@ export class ShopReportsService {
     const { start, end } = getReportDateRange(filters);
     const db = getDb();
     const orders = await db.query.shopOrders.findMany({
-      where: and(...this.conditions(scope, shopOrders, start, end), inArray(shopOrders.status, ["PAGO", "RETIRADO"]), isNotNull(shopOrders.paidAt)),
+      where: and(...this.conditions(scope, shopOrders, shopOrders.paidAt, start, end), inArray(shopOrders.status, ["PAGO", "RETIRADO"]), isNotNull(shopOrders.paidAt)),
       with: { items: { with: { variant: { with: { product: true } } } } },
     });
     const grouped = new Map<string, { productId: string; productName: string; variantId: string; size: string; quantity: number; totalAmount: number }>();
@@ -58,7 +65,7 @@ export class ShopReportsService {
     const db = getDb();
     const inventories = await db.query.shopInventory.findMany({
       where: scope.unitId ? eq(shopInventory.unitId, scope.unitId) : undefined,
-      with: { variant: { with: { product: true } }, ledger: true },
+      with: { variant: { with: { product: true } }, ledger: { where: and(gte(shopInventoryLedger.createdAt, start), lt(shopInventoryLedger.createdAt, end), inArray(shopInventoryLedger.movementType, MOVEMENT_TYPES)) } },
     });
     const summary = emptyMovements();
     const items = [];
@@ -82,7 +89,7 @@ export class ShopReportsService {
     const { start, end } = getReportDateRange(filters);
     const db = getDb();
     const requests = await db.query.shopInterestRequests.findMany({
-      where: and(...this.conditions(scope, shopInterestRequests, start, end)),
+      where: and(...this.conditions(scope, shopInterestRequests, shopInterestRequests.createdAt, start, end)),
       with: { items: { with: { variant: { with: { product: true } } } } },
     });
     const byStatus: Record<string, number> = {};
