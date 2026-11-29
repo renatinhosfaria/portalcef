@@ -228,7 +228,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans selection:bg-[#A3D154]/20">
       <AdminSidebar />
-      <div className="flex-1 sm:pl-20 lg:pl-72 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 sm:pl-20 lg:pl-72 flex flex-col min-h-screen">
         <TopBar />
 
         <main className="flex-1 p-8 lg:p-12 space-y-8">
