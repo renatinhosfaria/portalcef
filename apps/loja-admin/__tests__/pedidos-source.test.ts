@@ -49,11 +49,11 @@ describe('pedidos admin', () => {
     it('mantém erro de pré-venda separado de relatório vazio', () => {
         const source = readFileSync(join(process.cwd(), 'app/relatorios/page.tsx'), 'utf8');
 
-        expect(source).toContain('preSaleError');
+        expect(source).toContain("setPreSale({ status: 'error' })");
         expect(source).toContain('Não foi possível carregar o relatório de pré-venda');
-        expect(source).toContain('Tentar novamente');
-        expect(source).not.toContain("} else {\n        setPreSaleReport([]);\n      }");
-        expect(source).not.toContain("catch (error) {\n      console.error('Erro ao carregar relatórios:', error);\n      setPreSaleReport([]);");
+        expect(source).toContain('onRetry={() => void loadPreSale()}');
+        expect(source).not.toMatch(/catch \(error\) \{[^}]*status: 'ready', data: \[\]/);
+        expect(source).not.toContain('setPreSaleReport([]);');
     });
 
     it('não mantém dados fictícios nem atraso artificial nos relatórios', () => {
