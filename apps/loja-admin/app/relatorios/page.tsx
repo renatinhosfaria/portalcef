@@ -1,6 +1,7 @@
 'use client';
 
-import { Info, Package, ShoppingBag, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react';
+import { toast } from '@essencia/ui/components/toaster';
+import { FileSpreadsheet, Info, Loader2, Package, ShoppingBag, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { InterestReportView } from '../../components/relatorios/interest-report';
@@ -23,6 +24,7 @@ import {
   type ReportTab,
   type SalesReport,
 } from '../../lib/relatorios';
+import { baixarRelatorioExcel, type EntradaExportacao } from '../../lib/relatorios-excel';
 
 const PRE_SALE_ERROR_MESSAGE = 'Não foi possível carregar o relatório de pré-venda';
 
@@ -65,6 +67,7 @@ export default function RelatoriosPage() {
   const [appliedPeriod, setAppliedPeriod] = useState<Period>(() => ({ start: presets[0].start, end: presets[0].end }));
   const [report, setReport] = useState<ReportState>({ status: 'loading', tab: 'vendas' });
   const [preSale, setPreSale] = useState<PreSaleState>({ status: 'idle' });
+  const [exporting, setExporting] = useState(false);
   const requestRef = useRef(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -121,6 +124,29 @@ export default function RelatoriosPage() {
     const next = (index + moves[event.key] + TABS.length) % TABS.length;
     setActiveTab(TABS[next].id);
     tabRefs.current[next]?.focus();
+  };
+
+  /** O que está na tela agora e pode virar planilha; nulo enquanto carrega ou com erro. */
+  const exportable: EntradaExportacao | null =
+    activeTab === 'pre-venda'
+      ? preSale.status === 'ready'
+        ? { tab: 'pre-venda', data: preSale.data }
+        : null
+      : report.status === 'ready' && report.tab === activeTab
+        ? ({ tab: report.tab, period: report.period, data: report.data } as EntradaExportacao)
+        : null;
+
+  const exportExcel = async () => {
+    if (!exportable) return;
+    setExporting(true);
+    try {
+      await baixarRelatorioExcel(exportable);
+    } catch (error) {
+      console.error('Erro ao gerar o Excel do relatório:', error);
+      toast.error('Não foi possível gerar o arquivo Excel. Tente de novo.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const offerWholeYear = appliedPeriod.start !== yearPreset.start || appliedPeriod.end !== yearPreset.end;
@@ -185,9 +211,26 @@ export default function RelatoriosPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-800">Relatórios</h1>
-        <p className="mt-1 text-slate-500">Vendas, estoque e demanda da loja de uniformes</p>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-800">Relatórios</h1>
+          <p className="mt-1 text-slate-500">Vendas, estoque e demanda da loja de uniformes</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          disabled={!exportable || exporting}
+          aria-busy={exporting}
+          title="Baixar o relatório desta aba em planilha do Excel (.xlsx)"
+          className="btn-admin h-10 shrink-0 self-start border border-slate-200 bg-white text-sm text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A3D154]/40 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+        >
+          {exporting ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-slate-400" />
+          ) : (
+            <FileSpreadsheet aria-hidden="true" className="h-4 w-4 text-[#5a7a1f]" />
+          )}
+          {exporting ? 'Gerando arquivo…' : 'Exportar Excel'}
+        </button>
       </header>
 
       <div role="tablist" aria-label="Relatórios" className="flex gap-1 overflow-x-auto border-b border-slate-200">

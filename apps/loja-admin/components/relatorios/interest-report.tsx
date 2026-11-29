@@ -3,23 +3,15 @@
 import { useMemo } from 'react';
 
 import {
-  INTEREST_STATUS_ORDER,
   formatNumber,
   formatPercent,
   getInterestStatusLabel,
   groupByProduct,
+  orderInterestStatuses,
   type InterestReport,
 } from '../../lib/relatorios';
 
 import { ReportCard, ShareBar, SizeGrid, SizeTag, SummaryStrip, TABLE_HEAD_CLASS, type SummaryItem } from './report-ui';
-
-function orderStatuses(byStatus: Record<string, number>) {
-  return Object.entries(byStatus).sort(([a], [b]) => {
-    const indexA = INTEREST_STATUS_ORDER.indexOf(a);
-    const indexB = INTEREST_STATUS_ORDER.indexOf(b);
-    return (indexA < 0 ? INTEREST_STATUS_ORDER.length : indexA) - (indexB < 0 ? INTEREST_STATUS_ORDER.length : indexB) || a.localeCompare(b);
-  });
-}
 
 export function InterestReportView({ report }: { report: InterestReport }) {
   const products = useMemo(
@@ -31,7 +23,7 @@ export function InterestReportView({ report }: { report: InterestReport }) {
   );
   const totalQuantity = products.reduce((sum, product) => sum + product.quantity, 0);
 
-  const statusItems: SummaryItem[] = orderStatuses(report.byStatus).map(([status, count]) => ({
+  const statusItems: SummaryItem[] = orderInterestStatuses(report.byStatus).map(([status, count]) => ({
     label: getInterestStatusLabel(status),
     value: formatNumber(count),
     hint: report.totalRequests > 0 ? `${formatPercent(count / report.totalRequests)} das solicitações` : undefined,

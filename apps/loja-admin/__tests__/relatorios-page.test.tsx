@@ -2,10 +2,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { toast } from '@essencia/ui/components/toaster';
+
 import RelatoriosPage from '../app/relatorios/page';
 import { apiFetch } from '../lib/api';
+import { baixarRelatorioExcel } from '../lib/relatorios-excel';
 
 vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }));
+vi.mock('../lib/relatorios-excel', () => ({ baixarRelatorioExcel: vi.fn() }));
+vi.mock('@essencia/ui/components/toaster', () => ({ toast: { error: vi.fn() } }));
 
 const movimentosZerados = { ENTRADA: 0, VENDA_ONLINE: 0, VENDA_PRESENCIAL: 0, AJUSTE: 0, RESERVA: 0, LIBERACAO: 0 };
 
@@ -236,5 +241,37 @@ describe('relatórios da loja', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Pré-venda' }));
     await waitFor(() => expect(screen.getByText('Não foi possível carregar o relatório de pré-venda')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+  });
+
+  it('exporta em Excel o relatório da aba ativa, só depois de carregado', async () => {
+    mockarApi({ vendas });
+    render(<RelatoriosPage />);
+    const botao = screen.getByRole('button', { name: 'Exportar Excel' }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(true);
+    await screen.findByRole('region', { name: 'Resumo das vendas' });
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    await waitFor(() =>
+      expect(baixarRelatorioExcel).toHaveBeenCalledWith({ tab: 'vendas', period: { start: '2026-11-01', end: '2026-11-30' }, data: vendas }),
+    );
+  });
+
+  it('exporta a pré-venda sem período', async () => {
+    mockarApi({ preVenda });
+    render(<RelatoriosPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pré-venda' }));
+    await waitFor(() => expect(screen.getByText('Demanda de pré-venda')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
+    await waitFor(() => expect(baixarRelatorioExcel).toHaveBeenCalledWith({ tab: 'pre-venda', data: preVenda }));
+  });
+
+  it('avisa quando não consegue gerar o arquivo Excel', async () => {
+    vi.mocked(baixarRelatorioExcel).mockRejectedValueOnce(new Error('falhou'));
+    mockarApi({ vendas });
+    render(<RelatoriosPage />);
+    await screen.findByRole('region', { name: 'Resumo das vendas' });
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Não foi possível gerar o arquivo Excel. Tente de novo.'));
+    expect((screen.getByRole('button', { name: 'Exportar Excel' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

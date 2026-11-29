@@ -77,6 +77,19 @@ export interface ReportByTab {
   interesse: InterestReport;
 }
 
+/** Peças livres para venda: saldo menos o que está reservado. */
+export function availableQuantity(item: { quantity: number; reservedQuantity: number }): number {
+  return Math.max(0, item.quantity - item.reservedQuantity);
+}
+
+export function sumMovements(list: Movements[]): Movements {
+  const total = Object.fromEntries(MOVEMENT_TYPES.map((type) => [type, 0])) as Movements;
+  for (const movements of list) {
+    for (const type of MOVEMENT_TYPES) total[type] += movements[type];
+  }
+  return total;
+}
+
 export const REPORT_ENDPOINTS: Record<PeriodReportTab, string> = {
   vendas: 'sales',
   estoque: 'inventory',
@@ -261,6 +274,15 @@ const INTEREST_STATUS_LABELS: Record<string, string> = {
 };
 
 export const INTEREST_STATUS_ORDER = ['PENDENTE', 'CONTATADO', 'CONVERTIDO', 'CANCELADO'];
+
+/** Status conhecidos na ordem do fluxo; os desconhecidos vão para o fim, em ordem alfabética. */
+export function orderInterestStatuses(byStatus: Record<string, number>): Array<[string, number]> {
+  const rank = (status: string) => {
+    const index = INTEREST_STATUS_ORDER.indexOf(status);
+    return index < 0 ? INTEREST_STATUS_ORDER.length : index;
+  };
+  return Object.entries(byStatus).sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}
 
 export function getInterestStatusLabel(status: string): string {
   if (INTEREST_STATUS_LABELS[status]) return INTEREST_STATUS_LABELS[status];

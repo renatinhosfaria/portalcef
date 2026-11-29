@@ -3,35 +3,18 @@
 import { useMemo, useState } from 'react';
 
 import {
+  availableQuantity,
   formatNumber,
   formatSigned,
   groupByProduct,
   pluralize,
+  sumMovements,
   type InventoryReport,
-  type Movements,
 } from '../../lib/relatorios';
 
 import { NumberCell, ReportCard, SegmentedControl, SizeGrid, SizeTag, SummaryStrip, TABLE_HEAD_CLASS } from './report-ui';
 
 type Filter = 'com-movimento' | 'todos';
-
-function available(item: { quantity: number; reservedQuantity: number }) {
-  return Math.max(0, item.quantity - item.reservedQuantity);
-}
-
-function sumMovements(list: Movements[]): Movements {
-  return list.reduce(
-    (acc, movements) => ({
-      ENTRADA: acc.ENTRADA + movements.ENTRADA,
-      VENDA_ONLINE: acc.VENDA_ONLINE + movements.VENDA_ONLINE,
-      VENDA_PRESENCIAL: acc.VENDA_PRESENCIAL + movements.VENDA_PRESENCIAL,
-      AJUSTE: acc.AJUSTE + movements.AJUSTE,
-      RESERVA: acc.RESERVA + movements.RESERVA,
-      LIBERACAO: acc.LIBERACAO + movements.LIBERACAO,
-    }),
-    { ENTRADA: 0, VENDA_ONLINE: 0, VENDA_PRESENCIAL: 0, AJUSTE: 0, RESERVA: 0, LIBERACAO: 0 },
-  );
-}
 
 export function InventoryReportView({ report }: { report: InventoryReport }) {
   const [filter, setFilter] = useState<Filter>('com-movimento');
@@ -46,7 +29,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
             movements,
             hasMovement: Object.values(movements).some((value) => value !== 0),
             quantity: group.variants.reduce((sum, variant) => sum + variant.quantity, 0),
-            available: group.variants.reduce((sum, variant) => sum + available(variant), 0),
+            available: group.variants.reduce((sum, variant) => sum + availableQuantity(variant), 0),
             reserved: group.variants.reduce((sum, variant) => sum + variant.reservedQuantity, 0),
           };
         })
@@ -57,8 +40,8 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
   const { summary } = report;
   const sales = summary.VENDA_ONLINE + summary.VENDA_PRESENCIAL;
   const totalQuantity = report.items.reduce((sum, item) => sum + item.quantity, 0);
-  const totalAvailable = report.items.reduce((sum, item) => sum + available(item), 0);
-  const soldOut = report.items.filter((item) => available(item) === 0).length;
+  const totalAvailable = report.items.reduce((sum, item) => sum + availableQuantity(item), 0);
+  const soldOut = report.items.filter((item) => availableQuantity(item) === 0).length;
   const withMovement = products.filter((product) => product.hasMovement);
   const visible = filter === 'com-movimento' ? withMovement : products;
 
@@ -125,7 +108,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
                         <p className="font-medium text-slate-800">{product.productName}</p>
                         <SizeGrid label={`Disponível por tamanho de ${product.productName}`}>
                           {product.variants.map((variant) => {
-                            const free = available(variant);
+                            const free = availableQuantity(variant);
                             return free === 0 ? (
                               <SizeTag key={variant.variantId} size={variant.size} value="0" tone="danger" label={`Tamanho ${variant.size}: esgotado`} />
                             ) : (
