@@ -106,12 +106,12 @@ export interface IngressoPedidoAdmin {
   rowLabel: string;
   seatNumber: string;
   ticketTypeName: string;
-  /** EMITIDO, USADO ou CANCELADO, como em `evento_ingressos`. */
+  /** EMITIDO ou USADO. */
   status: string;
 }
 ```
 
-Os tipos ficam em `packages/shared/src/types/eventos.ts`. Os ingressos vêm de `evento_ingressos`, ligados a `evento_participantes`, `evento_itens_pedido`, `evento_inventario_assentos`, `evento_mapa_assentos` e `evento_tipos_ingresso`. A consulta busca os ingressos de todos os pedidos do evento de uma vez e os agrupa por pedido, sem uma consulta por pedido.
+Só entram ingressos válidos (`EMITIDO` e `USADO`), como em "Alunas convidadas". Reemitidos, revogados e cancelados ficam de fora da lista. Os tipos ficam em `packages/shared/src/types/eventos.ts`. Os ingressos vêm de `evento_ingressos`, ligados a `evento_participantes`, `evento_itens_pedido`, `evento_inventario_assentos`, `evento_mapa_assentos` e `evento_tipos_ingresso`. A consulta busca os ingressos de todos os pedidos do evento de uma vez e os agrupa por pedido, sem uma consulta por pedido.
 
 ### `GET /eventos/admin/:id/pedidos/:orderId/voucher`
 
