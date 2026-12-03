@@ -3,6 +3,15 @@ import { eventoAceites, eventoCupons, eventoCupomUsos, eventoIngressos, eventoIn
 import { avaliarPredicado } from "./avaliar-predicado.spec-helper";
 import { hashTokenAcesso } from "./acesso-pedido";
 
+// As fixtures usam datas fixas de 2026-12-01; congelar só o Date evita que expirem com o passar do tempo.
+beforeAll(() => {
+  jest.useFakeTimers({ now: new Date("2026-11-30T12:00:00Z"), doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "nextTick", "queueMicrotask", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback", "hrtime"] });
+});
+
+afterAll(() => {
+  jest.useRealTimers();
+});
+
 describe("EventosPublicSalesService - contratos públicos", () => {
   const service = () => new EventosPublicSalesService({ db: {} } as any);
 
@@ -432,7 +441,7 @@ describe("EventosPublicSalesService - contratos públicos", () => {
 
   it.each([
     ["token de outro pedido", "outro-pedido", { orderId: "order-outro" }],
-    ["token vencido", "token-vencido", { orderId: "order-1", expiresAt: new Date(Date.now() - 1_000) }],
+    ["token vencido", "token-vencido", { orderId: "order-1", expiresAt: new Date("2026-11-30T11:59:59Z") }],
     ["token vazio", "", null],
   ])("%s não revela nada", async (_descricao, acesso, token) => {
     const db = ingressosPublicosDb({ token: "acesso-valido", tokenRow: token, status: "CONFIRMADO" });
