@@ -22,10 +22,10 @@ export class ErroApiMapa extends Error {
 
 /** Lê a resposta da API; aceita rotas com envelope `success` e rotas antigas sem ele. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function respostaApi<T = any>(response: Response): Promise<T> {
+export async function respostaApi<T = any>(response: Response, mensagemPadrao = "Falha na operação do mapa"): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) {
-    const erro = new ErroApiMapa(body.error?.message ?? body.error?.code ?? "Falha na operação do mapa");
+    const erro = new ErroApiMapa(body.error?.message ?? body.error?.code ?? mensagemPadrao);
     erro.code = body.error?.code;
     erro.details = body.error?.details;
     throw erro;

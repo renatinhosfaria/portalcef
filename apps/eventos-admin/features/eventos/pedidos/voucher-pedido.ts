@@ -26,7 +26,13 @@ export async function compartilharVoucherPedido(eventId: string, orderId: string
   try {
     return await compartilharOuBaixar(arquivo);
   } catch (erro) {
-    if (erro instanceof DOMException && erro.name === "AbortError") return "cancelado";
+    const nome = typeof erro === "object" && erro !== null ? (erro as { name?: unknown }).name : undefined;
+    if (nome === "AbortError") return "cancelado";
+    // O navegador pode ter perdido o gesto do usuário durante as etapas assíncronas: cai no download do mesmo arquivo.
+    if (nome === "NotAllowedError") {
+      baixarArquivo(arquivo);
+      return "baixado";
+    }
     throw erro;
   }
 }

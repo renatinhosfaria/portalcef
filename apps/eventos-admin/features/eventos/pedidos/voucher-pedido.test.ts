@@ -68,6 +68,20 @@ describe("voucher do pedido", () => {
     expect(cliques).toEqual([]);
   });
 
+  it("compartilhamento recusado pelo navegador vira download do mesmo arquivo", async () => {
+    vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(new DOMException("x", "NotAllowedError")) });
+    expect(await compartilharVoucherPedido("ev-1", "ped-1")).toBe("baixado");
+    expect(cliques).toEqual(["ingressos-ORD-1.pdf"]);
+    expect(gerarPdfIngressos).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconhece NotAllowedError também em Error comum", async () => {
+    const erro = Object.assign(new Error("x"), { name: "NotAllowedError" });
+    vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(erro) });
+    expect(await compartilharVoucherPedido("ev-1", "ped-1")).toBe("baixado");
+    expect(cliques).toEqual(["ingressos-ORD-1.pdf"]);
+  });
+
   it("repassa outros erros do compartilhamento", async () => {
     vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(new Error("falhou")) });
     await expect(compartilharVoucherPedido("ev-1", "ped-1")).rejects.toThrow("falhou");

@@ -9,7 +9,14 @@ function baseEvento(eventId: string): string {
 }
 
 async function buscar<T>(url: string, init?: RequestInit): Promise<T> {
-  return respostaApi<T>(await fetch(url, { credentials: "include", ...init }));
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: "include", ...init });
+  } catch (erro) {
+    if (erro instanceof TypeError) throw new Error("Não foi possível falar com o servidor. Tente de novo.");
+    throw erro;
+  }
+  return respostaApi<T>(response, "Não foi possível concluir a operação. Tente de novo.");
 }
 
 export function listarPedidos(eventId: string): Promise<PedidoAdminResumo[]> {

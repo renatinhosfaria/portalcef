@@ -53,4 +53,14 @@ describe("api-pedidos", () => {
     await expect(obterVoucherPedido("ev-1", "p-1")).rejects.toThrow("Pedido não encontrado");
     await expect(corrigirContatoPedido("ev-1", "p-1", { email: "a@b.com", phone: "34999991234", motivo: "teste" })).rejects.toThrow("Pedido não encontrado");
   });
+
+  it("resposta de erro sem corpo vira mensagem padrão em português", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(listarPedidos("ev-1")).rejects.toThrow("Não foi possível concluir a operação. Tente de novo.");
+  });
+
+  it("falha de rede vira mensagem de servidor em português", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await expect(listarPedidos("ev-1")).rejects.toThrow("Não foi possível falar com o servidor. Tente de novo.");
+  });
 });
