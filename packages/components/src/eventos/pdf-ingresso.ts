@@ -327,6 +327,12 @@ export async function compartilharOuBaixar(arquivo: File, navegador?: Pick<Navig
     await alvo.share({ files: [arquivo] });
     return "compartilhado";
   }
+  baixarArquivo(arquivo);
+  return "baixado";
+}
+
+/** Baixa o arquivo direto, sem abrir a folha de compartilhamento. */
+export function baixarArquivo(arquivo: File): void {
   const url = URL.createObjectURL(arquivo);
   const link = document.createElement("a");
   link.href = url;
@@ -336,5 +342,4 @@ export async function compartilharOuBaixar(arquivo: File, navegador?: Pick<Navig
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  return "baixado";
 }

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PedidoComIngressos } from "@essencia/shared/types";
 import { jsPDF } from "jspdf";
-import { compartilharOuBaixar, gerarPdfIngressos, gerarPdfLoteIngressos, medirCartao, nomeArquivoIngresso } from "./pdf-ingresso";
+import { baixarArquivo, compartilharOuBaixar, gerarPdfIngressos, gerarPdfLoteIngressos, medirCartao, nomeArquivoIngresso } from "./pdf-ingresso";
 
 const pedido: PedidoComIngressos = {
   orderNumber: "G21",
@@ -148,6 +148,32 @@ describe("compartilhamento", () => {
     const resultado = await compartilharOuBaixar(new File(["pdf"], "ingresso.pdf", { type: "application/pdf" }), navegador);
     expect(resultado).toBe("baixado");
     expect(click).toHaveBeenCalled();
+  });
+
+  it("baixarArquivo cria um link com o nome do arquivo, clica e remove", () => {
+    const linksCriados: HTMLAnchorElement[] = [];
+    const criarElemento = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string, opcoes?: ElementCreationOptions) => {
+      const elemento = criarElemento(tag, opcoes);
+      if (tag === "a") linksCriados.push(elemento as HTMLAnchorElement);
+      return elemento;
+    }) as typeof document.createElement);
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(document.body.contains(this)).toBe(true);
+    });
+    const criarUrl = vi.fn(() => "blob:ingresso");
+    const revogarUrl = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: criarUrl });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: revogarUrl });
+
+    baixarArquivo(new File(["pdf"], "ingresso.pdf", { type: "application/pdf" }));
+
+    expect(linksCriados).toHaveLength(1);
+    const [link] = linksCriados;
+    expect(link?.download).toBe("ingresso.pdf");
+    expect(clique).toHaveBeenCalledTimes(1);
+    expect(document.body.contains(link ?? null)).toBe(false);
+    expect(revogarUrl).toHaveBeenCalledWith("blob:ingresso");
   });
 });
 
