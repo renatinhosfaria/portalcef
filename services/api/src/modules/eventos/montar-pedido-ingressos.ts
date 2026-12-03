@@ -23,12 +23,12 @@ export async function montarIngressosDoPedido(db: any, orderId: string): Promise
   }));
 }
 
-/** Linha de `evento_pedidos` com evento, sessão e local (opcional), como o `getOrder` devolve. */
+/** Linha de `evento_pedidos` com evento e sessão (obrigatórios) e local (opcional), como o `getOrder` devolve. */
 export type PedidoCarregado = Record<string, any> & {
   id: string;
   status: string;
-  event?: Record<string, any> | null;
-  session?: Record<string, any> | null;
+  event: Record<string, any>;
+  session: Record<string, any>;
   location?: Record<string, any> | null;
 };
 
