@@ -8,7 +8,7 @@ import { calcularPrecoPedido } from "@essencia/shared/eventos/precos";
 import type { ConsultaPedidoPublica, FinalizacaoPublicaResult, MeusIngressosResult, PagamentoEmbutidoResult, PedidoComIngressos, PedidoPublicoResult, PoliticaPublica, ReservaPublicaResult } from "@essencia/shared/types";
 import { DatabaseService } from "../../common/database/database.service";
 import { PaymentsService } from "../payments/payments.service";
-import { montarIngressosDoPedido } from "./montar-pedido-ingressos";
+import { montarPedidoComIngressos, montarPedidoPublico } from "./montar-pedido-ingressos";
 import { gerarTokenAcesso, hashTokenAcesso, validadeAcesso } from "./acesso-pedido";
 import { violacaoDeUnico } from "../../common/database/violacao-unico";
 import { EventosCuponsService } from "./eventos-cupons.service";
@@ -560,23 +560,8 @@ export class EventosPublicSalesService {
     const token = await this.first<any>(tokenRows);
     if (!token || token.orderId !== order.id || (token.expiresAt && token.expiresAt <= new Date())) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
 
-    const pedido = await this.pedidoResult(order, this.db);
-    const tickets = ["CONFIRMADO", "USADO"].includes(order.status)
-      ? await montarIngressosDoPedido(this.db, order.id)
-      : [];
-
-    return {
-      ...pedido,
-      buyerName: order.buyerName ?? null,
-      event: {
-        title: order.event?.title ?? "",
-        slug: order.event?.slug ?? "",
-        imageUrl: order.event?.imageUrl ?? null,
-        locationName: order.location?.name ?? order.event?.locationName ?? order.session?.locationName ?? null,
-        classificacaoEtaria: order.event?.classificacaoEtaria ?? null,
-      },
-      tickets,
-    };
+    if (order.event?.status !== "PUBLICADO" || order.session?.status !== "PUBLICADA") throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
+    return montarPedidoComIngressos(this.db, order);
   }
 
   async buscarMeusIngressos(raw: unknown): Promise<MeusIngressosResult> {
@@ -606,7 +591,7 @@ export class EventosPublicSalesService {
   }
 
   async consultarPedido(orderNumber: string, db: any = this.db): Promise<ConsultaPedidoPublica> { const order = await this.getOrder(orderNumber, db); if (order.expiresAt && order.expiresAt <= new Date() && !["CONFIRMADO", "USADO"].includes(order.status)) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" }); return this.pedidoResult(order, db); }
-  private async pedidoResult(order: any, db: any): Promise<PedidoPublicoResult> { if (order.event?.status !== "PUBLICADO" || order.session?.status !== "PUBLICADA") throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" }); const itemsQuery = db.select({ item: eventoItensPedido, inventory: eventoInventarioAssentos, seat: eventoMapaAssentos, ticket: eventoTiposIngresso }).from(eventoItensPedido).innerJoin(eventoInventarioAssentos, eq(eventoInventarioAssentos.id, eventoItensPedido.inventorySeatId)).innerJoin(eventoMapaAssentos, eq(eventoMapaAssentos.id, eventoInventarioAssentos.seatId)).innerJoin(eventoTiposIngresso, eq(eventoTiposIngresso.id, eventoItensPedido.ticketTypeId)).where(eq(eventoItensPedido.orderId, order.id)); const rows = typeof itemsQuery.orderBy === "function" ? await itemsQuery.orderBy(asc(eventoItensPedido.createdAt)) : await itemsQuery; const orderedRows = [...rows].sort((left: any, right: any) => (left.item?.pricingEvidence?.participantIndex ?? Number.MAX_SAFE_INTEGER) - (right.item?.pricingEvidence?.participantIndex ?? Number.MAX_SAFE_INTEGER)); const snapshot = order.appliedOffer ?? orderedRows.find((row: any) => row.item?.pricingEvidence?.offerSnapshot)?.item?.pricingEvidence?.offerSnapshot ?? null; const couponSnapshot = order.couponSnapshot ?? order.appliedCoupon ?? orderedRows.find((row: any) => row.item?.pricingEvidence?.couponSnapshot)?.item?.pricingEvidence?.couponSnapshot ?? null; return { orderNumber: order.orderNumber, status: order.status, eventTitle: order.event?.title ?? "", eventSlug: order.event?.slug ?? "", sessionId: order.session?.id ?? order.sessionId, expiresAt: order.expiresAt ?? null, session: { startsAt: order.session?.startsAt, endsAt: order.session?.endsAt }, subtotalCents: order.subtotalCents ?? order.totalCents, offerDiscountCents: order.offerDiscountCents ?? order.discountCents ?? 0, couponDiscountCents: order.couponDiscountCents ?? 0, discountCents: order.discountCents ?? 0, totalCents: order.totalCents, appliedOffer: snapshot, appliedCoupon: couponSnapshot, items: orderedRows.map((row: any) => ({ ...(row.item?.pricingEvidence?.pacote ? { pacote: row.item.pricingEvidence.pacote } : {}), seatId: row.inventory?.seatId, ticketTypeId: row.item?.ticketTypeId, participantIndex: row.item?.pricingEvidence?.participantIndex, unitPriceCents: row.item?.unitPriceCents, totalPriceCents: row.item?.totalPriceCents, rowLabel: row.seat?.rowLabel ?? row.inventory?.rowLabel ?? "", seatNumber: row.seat?.seatNumber ?? row.inventory?.seatNumber ?? "", ticketTypeName: row.ticket?.name ?? row.item?.ticketTypeName ?? "" })) }; }
+  private async pedidoResult(order: any, db: any): Promise<PedidoPublicoResult> { if (order.event?.status !== "PUBLICADO" || order.session?.status !== "PUBLICADA") throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" }); return montarPedidoPublico(db, order); }
   private async getOrder(orderNumber: string, db: any, lock = false): Promise<any> { let query = db.select({ order: eventoPedidos, event: eventos, session: eventoSessoes, location: eventoLocaisTabela }).from(eventoPedidos).innerJoin(eventos, eq(eventos.id, eventoPedidos.eventId)).innerJoin(eventoSessoes, eq(eventoSessoes.id, eventoPedidos.sessionId)); if (typeof query.leftJoin === "function") query = query.leftJoin(eventoLocaisTabela, eq(eventoLocaisTabela.id, eventoSessoes.locationId)); query = query.where(eq(eventoPedidos.orderNumber, orderNumber)); const result = await this.first<any>(lock ? await this.lockRows(query, [eventoPedidos]) : query); if (!result) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" }); return result.order ? { ...result.order, event: result.event, session: result.session, location: result.location } : result; }
   private updatedExactlyOne(result: any): boolean { if (typeof result?.count === "number") return result.count === 1; return Array.isArray(result) ? result.length === 1 : result?.rowCount === 1; }
 
