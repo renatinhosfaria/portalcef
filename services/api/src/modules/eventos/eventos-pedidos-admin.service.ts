@@ -4,6 +4,7 @@ import {
   asc,
   desc,
   eq,
+  eventoAuditorias,
   eventoIngressos,
   eventoInventarioAssentos,
   eventoItensPedido,
@@ -17,6 +18,7 @@ import {
   inArray,
   type Database,
 } from "@essencia/db";
+import type { CorrigirContatoPedidoInput } from "@essencia/shared/schemas";
 import type { EventoActor, PedidoAdminResumo, PedidoComIngressos } from "@essencia/shared/types";
 import { DatabaseService } from "../../common/database/database.service";
 import { assertSchoolScope } from "./eventos.service";
@@ -54,6 +56,39 @@ export class EventosPedidosAdminService {
       throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
     }
     return montarPedidoComIngressos(this.db, { ...linha.order, event: linha.event, session: linha.session, location: linha.location });
+  }
+
+  /** Corrige e-mail e telefone de um pedido pago, com motivo, na mesma transação da auditoria. */
+  async corrigirContato(eventId: string, orderId: string, input: CorrigirContatoPedidoInput, actor: EventoActor): Promise<PedidoAdminResumo> {
+    return this.db.transaction(async (tx: any) => {
+      await this.carregarEvento(tx, eventId, actor);
+      const [pedido]: any[] = await tx
+        .select()
+        .from(eventoPedidos)
+        .where(and(eq(eventoPedidos.id, orderId), eq(eventoPedidos.eventId, eventId)))
+        .for("update");
+      if (!pedido || pedido.origin !== "VENDA" || !STATUS_PEDIDOS.includes(pedido.status)) {
+        throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
+      }
+
+      const depois = { email: input.email.trim().toLowerCase(), phone: input.phone.trim() };
+      const antes = { email: pedido.buyerEmail ?? null, phone: pedido.buyerPhone ?? null };
+      if (antes.email !== depois.email || antes.phone !== depois.phone) {
+        await tx.update(eventoPedidos).set({ buyerEmail: depois.email, buyerPhone: depois.phone, updatedAt: new Date() }).where(eq(eventoPedidos.id, orderId));
+        await tx.insert(eventoAuditorias).values({
+          eventId,
+          sessionId: pedido.sessionId,
+          actorId: actor.userId,
+          actorRole: actor.role,
+          action: "CONTATO_ALTERADO",
+          resourceType: "evento_pedido",
+          resourceId: orderId,
+          reason: input.motivo,
+          metadata: { antes, depois },
+        });
+      }
+      return (await this.resumos(tx, eventId, orderId))[0]!;
+    });
   }
 
   protected async carregarEvento(db: any, eventId: string, actor: EventoActor): Promise<void> {

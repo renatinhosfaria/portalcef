@@ -1,4 +1,4 @@
-import { eventoIngressos, eventoPedidos, eventos } from "@essencia/db";
+import { eventoAuditorias, eventoIngressos, eventoPedidos, eventos } from "@essencia/db";
 import type { EventoActor } from "@essencia/shared/types";
 import { EventosPedidosAdminService } from "./eventos-pedidos-admin.service";
 import { montarPedidoComIngressos } from "./montar-pedido-ingressos";
@@ -25,6 +25,10 @@ class FakePedidosDb {
   linhas: Linha[] = [];
   carregados: Array<{ order: any; event: any; session: any; location: any }> = [];
   private sequencia = 0;
+  /** Operações de escrita e travas registradas, para os testes conferirem o que foi tocado. */
+  updates: Array<{ tabela: any; valores: any }> = [];
+  inserts: Array<{ tabela: any; valores: any }> = [];
+  travas: any[] = [];
 
   transaction = async (fn: (tx: this) => unknown) => fn(this);
 
@@ -41,9 +45,31 @@ class FakePedidosDb {
     });
   }
 
-  select() {
+  update(tabela: any) {
+    return {
+      set: (valores: any) => ({
+        where: async (predicado: any) => {
+          this.updates.push({ tabela, valores });
+          if (tabela !== eventoPedidos) return;
+          for (const linha of this.linhas) if (casa(predicado, linha)) Object.assign(linha.eventoPedidos!, valores);
+        },
+      }),
+    };
+  }
+
+  insert(tabela: any) {
+    return { values: async (valores: any) => { this.inserts.push({ tabela, valores }); } };
+  }
+
+  select(campos?: unknown) {
     let tabela: any;
     const resolver = (predicado: any) => {
+      // Leitura simples de pedidos (sem campos): devolve a linha do pedido, sem duplicar por ingresso.
+      if (tabela === eventoPedidos && !campos) {
+        const unicos = new Map<unknown, any>();
+        for (const linha of this.linhas) if (casa(predicado, linha)) unicos.set(linha.eventoPedidos!.id, linha.eventoPedidos);
+        return [...unicos.values()];
+      }
       if (tabela === eventos) return this.eventos.filter((e) => casa(predicado, { eventos: e }));
       if (tabela === eventoIngressos) {
         return this.linhas.filter((linha) => casa(predicado, linha)).map((l) => ({ ingresso: l.eventoIngressos, participante: l.eventoParticipantes, pedido: l.eventoPedidos, item: l.eventoItensPedido, tipo: l.eventoTiposIngresso, assento: l.eventoMapaAssentos, sessao: l.eventoSessoes }));
@@ -58,6 +84,7 @@ class FakePedidosDb {
       where: (predicado: any) => {
         const promessa: any = Promise.resolve(resolver(predicado));
         promessa.orderBy = () => promessa;
+        promessa.for = (modo: string) => { this.travas.push({ tabela, modo }); return promessa; };
         return promessa;
       },
     };
@@ -150,6 +177,77 @@ describe("EventosPedidosAdminService", () => {
 
     it("responde 404 para pedido inexistente", async () => {
       await expect(service.obterVoucher("event-1", "nao-existe", ator)).rejects.toMatchObject({ response: { code: "ORDER_NOT_FOUND" } });
+    });
+  });
+
+  describe("corrigirContato", () => {
+    const entrada = { email: " Ana@Exemplo.COM ", phone: "34 99999-1234", motivo: "e-mail errado" };
+    const pedidoVelho = { id: "pedido-a", buyerEmail: "velho@x.com", buyerPhone: "3499990000" };
+
+    it("grava o contato normalizado e a auditoria na mesma transação", async () => {
+      db.vender({ pedido: pedidoVelho });
+
+      const r = await service.corrigirContato("event-1", "pedido-a", entrada, ator);
+
+      expect(db.linhas[0]!.eventoPedidos).toMatchObject({ buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" });
+      expect(db.updates).toHaveLength(1);
+      expect(db.updates[0]!.tabela).toBe(eventoPedidos);
+      expect(db.updates[0]!.valores.updatedAt).toBeInstanceOf(Date);
+      expect(db.inserts).toHaveLength(1);
+      expect(db.inserts[0]!.tabela).toBe(eventoAuditorias);
+      expect(db.inserts[0]!.valores).toEqual({
+          eventId: "event-1",
+          sessionId: "sessao-1",
+          actorId: "user-1",
+          actorRole: "gerente_unidade",
+          action: "CONTATO_ALTERADO",
+          resourceType: "evento_pedido",
+          resourceId: "pedido-a",
+          reason: "e-mail errado",
+          metadata: { antes: { email: "velho@x.com", phone: "3499990000" }, depois: { email: "ana@exemplo.com", phone: "34 99999-1234" } },
+      });
+      expect(db.travas).toHaveLength(1);
+      expect(db.travas[0]!.tabela).toBe(eventoPedidos);
+      expect(db.travas[0]!.modo).toBe("update");
+      expect(r).toMatchObject({ id: "pedido-a", buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" });
+    });
+
+    it("não grava nada quando o contato normalizado é igual ao atual", async () => {
+      db.vender({ pedido: { ...pedidoVelho, buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" } });
+
+      const r = await service.corrigirContato("event-1", "pedido-a", entrada, ator);
+
+      expect(db.updates).toHaveLength(0);
+      expect(db.inserts).toHaveLength(0);
+      expect(r.buyerEmail).toBe("ana@exemplo.com");
+    });
+
+    it.each([
+      ["cortesia", { origin: "CORTESIA" }],
+      ["RESERVADO", { status: "RESERVADO" }],
+      ["outro evento", { eventId: "event-2" }],
+    ])("recusa %s com 404", async (_nome, extra) => {
+      db.vender({ pedido: { ...pedidoVelho, ...extra } });
+
+      await expect(service.corrigirContato("event-1", "pedido-a", entrada, ator)).rejects.toMatchObject({ response: { code: "ORDER_NOT_FOUND" } });
+      expect(db.updates).toHaveLength(0);
+      expect(db.inserts).toHaveLength(0);
+    });
+
+    it("recusa pedido inexistente e evento de outra escola sem gravar", async () => {
+      await expect(service.corrigirContato("event-1", "nao-existe", entrada, ator)).rejects.toMatchObject({ response: { code: "ORDER_NOT_FOUND" } });
+      await expect(service.corrigirContato("event-2", "pedido-a", entrada, ator)).rejects.toMatchObject({ response: { code: "FORBIDDEN" } });
+      expect(db.updates).toHaveLength(0);
+      expect(db.inserts).toHaveLength(0);
+    });
+
+    it("não toca nas tabelas de cupom nem de tokens", async () => {
+      db.vender({ pedido: pedidoVelho });
+
+      await service.corrigirContato("event-1", "pedido-a", entrada, ator);
+
+      expect(db.updates.every((u) => u.tabela === eventoPedidos)).toBe(true);
+      expect(db.inserts.every((i) => i.tabela === eventoAuditorias)).toBe(true);
     });
   });
 });
