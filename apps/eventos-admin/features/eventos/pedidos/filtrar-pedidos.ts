@@ -1,9 +1,10 @@
 import type { PedidoAdminResumo } from "@essencia/shared/types";
 
 const MIN_DIGITOS_TELEFONE = 4;
+const MIN_CARACTERES_CODIGO = 4;
 
 function normalizarTexto(valor: string | null | undefined): string {
-  return (valor ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  return (valor ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function normalizarCodigo(valor: string | null | undefined): string {
@@ -21,6 +22,7 @@ export function filtrarPedidos(pedidos: PedidoAdminResumo[], busca: string): Ped
   if (!texto) return pedidos;
   const codigo = normalizarCodigo(busca);
   const telefone = normalizarTelefone(busca);
+  const buscaTemLetras = /\p{L}/u.test(busca);
 
   return pedidos.filter((pedido) => {
     const textos = [
@@ -30,11 +32,11 @@ export function filtrarPedidos(pedidos: PedidoAdminResumo[], busca: string): Ped
     ];
     if (textos.some((valor) => normalizarTexto(valor).includes(texto))) return true;
 
-    if (codigo && [pedido.orderNumber, ...pedido.ingressos.map((ingresso) => ingresso.numero)].some((valor) => normalizarCodigo(valor).includes(codigo))) {
+    if (codigo.length >= MIN_CARACTERES_CODIGO && [pedido.orderNumber, ...pedido.ingressos.map((ingresso) => ingresso.numero)].some((valor) => normalizarCodigo(valor).includes(codigo))) {
       return true;
     }
 
-    return telefone.length >= MIN_DIGITOS_TELEFONE && normalizarTelefone(pedido.buyerPhone).includes(telefone);
+    return !buscaTemLetras && telefone.length >= MIN_DIGITOS_TELEFONE && normalizarTelefone(pedido.buyerPhone).includes(telefone);
   });
 }
 

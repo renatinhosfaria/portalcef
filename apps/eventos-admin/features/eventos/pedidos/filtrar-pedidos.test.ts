@@ -76,6 +76,22 @@ describe("filtrarPedidos", () => {
     expect(filtrarPedidos(todos, "12")).toEqual([]);
   });
 
+  it("busca curta não casa com o código, mas casa com o texto", () => {
+    const porCodigo = pedido({ id: "4", orderNumber: "PED0034", buyerName: "Carla" });
+    const porNome = pedido({ id: "5", orderNumber: "PED0099", buyerName: "Turma 34" });
+    expect(ids(filtrarPedidos([porCodigo, porNome], "34"))).toEqual(["5"]);
+  });
+
+  it("busca com letras não aciona a regra do telefone", () => {
+    expect(filtrarPedidos(todos, "xx1234")).toEqual([]);
+  });
+
+  it("espaços repetidos valem como um só", () => {
+    const maria = pedido({ id: "6", buyerName: "Maria  Silva" });
+    expect(ids(filtrarPedidos([maria], "maria  silva"))).toEqual(["6"]);
+    expect(ids(filtrarPedidos([maria], "maria silva"))).toEqual(["6"]);
+  });
+
   it("busca vazia ou só com espaços devolve todos", () => {
     expect(filtrarPedidos(todos, "")).toEqual(todos);
     expect(filtrarPedidos(todos, "   ")).toEqual(todos);
