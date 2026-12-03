@@ -18,7 +18,9 @@ import { EventosCortesiasController } from "./eventos-cortesias.controller";
 import { EventosCortesiasService } from "./eventos-cortesias.service";
 import { EventosAlunasController } from "./eventos-alunas.controller";
 import { EventosAlunasService } from "./eventos-alunas.service";
+import { EventosPedidosAdminController } from "./eventos-pedidos-admin.controller";
+import { EventosPedidosAdminService } from "./eventos-pedidos-admin.service";
 import { EventosExpirationJob } from "./jobs/eventos-expiration.job";
 import { PaymentsModule } from "../payments/payments.module";
-@Module({ imports: [AuthModule, DatabaseModule, StorageModule.forRoot(), forwardRef(() => PaymentsModule)], controllers: [EventosAdminController, EventosPublicController, MapasController, EventosCortesiasController, EventosAlunasController], providers: [EventosRulesService, EventosService, EventosReadinessService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, EventosCortesiasService, EventosAlunasService, EventosExpirationJob, MapasService, GeradorMapaPdf], exports: [EventosRulesService, EventosService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, MapasService] })
+@Module({ imports: [AuthModule, DatabaseModule, StorageModule.forRoot(), forwardRef(() => PaymentsModule)], controllers: [EventosAdminController, EventosPublicController, MapasController, EventosCortesiasController, EventosAlunasController, EventosPedidosAdminController], providers: [EventosRulesService, EventosService, EventosReadinessService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, EventosCortesiasService, EventosAlunasService, EventosPedidosAdminService, EventosExpirationJob, MapasService, GeradorMapaPdf], exports: [EventosRulesService, EventosService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, MapasService] })
 export class EventosModule {}
