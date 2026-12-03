@@ -108,6 +108,13 @@ describe("itens do mapa e cortesias na navegação", () => {
     expect(textos(itens[nomes.indexOf("Alunas convidadas")])).toEqual(["Alunas convidadas"]);
   });
 
+  it("mostra Pedidos logo depois de Alunas convidadas, sem rótulo de estado", () => {
+    const itens = rotulos(renderizar(readiness.items));
+    const nomes = itens.map((li) => textos(li)[0]);
+    expect(nomes.indexOf("Pedidos")).toBe(nomes.indexOf("Alunas convidadas") + 1);
+    expect(textos(itens[nomes.indexOf("Pedidos")])).toEqual(["Pedidos"]);
+  });
+
   it("Inventário também não mostra rótulo de estado do mapa", () => {
     const itens = rotulos(renderizar([{ key: "MAPA_CONFIRMADO", label: "Mapa", state: "BLOQUEADOR", message: "Confirme o mapa" }]));
     const inventario = itens.find((li) => textos(li)[0] === "Inventário")!;
