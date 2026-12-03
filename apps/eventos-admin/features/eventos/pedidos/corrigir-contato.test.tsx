@@ -62,6 +62,50 @@ describe("CorrigirContato", () => {
     expect(corrigirContatoPedido).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["e-mail inválido", "sem-arroba"],
+    ["e-mail só com espaços", "   "],
+    ["e-mail vazio (contato nulo)", ""],
+  ])("não envia com %s e mostra a mensagem do e-mail", (_descricao, valor) => {
+    renderizar();
+    fireEvent.change(campo("E-mail"), { target: { value: valor } });
+    fireEvent.change(campo("Motivo"), { target: { value: "Troca de e-mail" } });
+    fireEvent.click(botaoSalvar());
+    expect(screen.getByText("Informe um e-mail válido.")).toBeTruthy();
+    expect(corrigirContatoPedido).not.toHaveBeenCalled();
+  });
+
+  it("não envia com telefone curto e mostra a mensagem do telefone", () => {
+    renderizar();
+    fireEvent.change(campo("Telefone"), { target: { value: "123" } });
+    fireEvent.change(campo("Motivo"), { target: { value: "Troca de telefone" } });
+    fireEvent.click(botaoSalvar());
+    expect(screen.getByText("Informe um telefone válido.")).toBeTruthy();
+    expect(corrigirContatoPedido).not.toHaveBeenCalled();
+  });
+
+  it("liga cada erro de campo ao seu campo e anuncia a mensagem", () => {
+    renderizar();
+    fireEvent.change(campo("E-mail"), { target: { value: "sem-arroba" } });
+    fireEvent.change(campo("Telefone"), { target: { value: "123" } });
+    fireEvent.click(botaoSalvar());
+    for (const [nome, texto] of [
+      ["E-mail", "Informe um e-mail válido."],
+      ["Telefone", "Informe um telefone válido."],
+      ["Motivo", "Informe o motivo da correção."],
+    ]) {
+      const mensagem = screen.getByText(texto);
+      expect(mensagem.getAttribute("role")).toBe("alert");
+      expect(campo(nome).getAttribute("aria-describedby")).toBe(mensagem.id);
+      expect(mensagem.id).not.toBe("");
+    }
+  });
+
+  it("não aponta aria-describedby quando o campo não tem erro", () => {
+    renderizar();
+    expect(campo("E-mail").getAttribute("aria-describedby")).toBeNull();
+  });
+
   it("mostra o erro da API e mantém o que foi digitado", async () => {
     vi.mocked(corrigirContatoPedido).mockRejectedValue(new Error("Pedido não encontrado"));
     const { aoSalvar } = renderizar();
