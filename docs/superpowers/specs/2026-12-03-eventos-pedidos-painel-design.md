@@ -1,7 +1,7 @@
 # Pedidos pagos no painel do evento — Design
 
 **Data:** 2026-12-03
-**Status:** aprovado em conversa; aguardando revisão da spec
+**Status:** implementado em 2026-12-03 na branch `feat/eventos-pedidos-painel`
 **Contexto:** compradores de ingressos reclamam que não lembram o número do pedido, o e-mail nem o telefone usados na compra. O administrativo da escola pediu acesso a esses ingressos dentro do evento, no Portal CEF, para encaminhar os vouchers.
 
 ## Intenção
