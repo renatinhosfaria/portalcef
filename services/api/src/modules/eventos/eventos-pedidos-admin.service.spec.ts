@@ -29,8 +29,18 @@ class FakePedidosDb {
   updates: Array<{ tabela: any; valores: any }> = [];
   inserts: Array<{ tabela: any; valores: any }> = [];
   travas: any[] = [];
+  /** Sequência única de operações; `emTransacao` diz se vieram do `tx` ou do banco fora da transação. */
+  operacoes: Array<{ tipo: "select" | "trava" | "update" | "insert"; tabela: any; emTransacao: boolean }> = [];
+  transacoes = 0;
+  emTransacao = false;
 
-  transaction = async (fn: (tx: this) => unknown) => fn(this);
+  /** O `tx` é um objeto distinto (sobre o mesmo estado), marcado como `emTransacao`. */
+  transaction = async (fn: (tx: any) => unknown) => {
+    this.transacoes++;
+    const tx = Object.create(this);
+    tx.emTransacao = true;
+    return fn(tx);
+  };
 
   vender(extra: { pedido?: object; ingresso?: object; participante?: object; item?: object } = {}) {
     const n = ++this.sequencia;
@@ -50,6 +60,7 @@ class FakePedidosDb {
       set: (valores: any) => ({
         where: async (predicado: any) => {
           this.updates.push({ tabela, valores });
+          this.operacoes.push({ tipo: "update", tabela, emTransacao: this.emTransacao });
           if (tabela !== eventoPedidos) return;
           for (const linha of this.linhas) if (casa(predicado, linha)) Object.assign(linha.eventoPedidos!, valores);
         },
@@ -58,7 +69,7 @@ class FakePedidosDb {
   }
 
   insert(tabela: any) {
-    return { values: async (valores: any) => { this.inserts.push({ tabela, valores }); } };
+    return { values: async (valores: any) => { this.inserts.push({ tabela, valores }); this.operacoes.push({ tipo: "insert", tabela, emTransacao: this.emTransacao }); } };
   }
 
   select(campos?: unknown) {
@@ -82,9 +93,10 @@ class FakePedidosDb {
       innerJoin: () => cadeia,
       leftJoin: () => cadeia,
       where: (predicado: any) => {
+        this.operacoes.push({ tipo: "select", tabela, emTransacao: this.emTransacao });
         const promessa: any = Promise.resolve(resolver(predicado));
         promessa.orderBy = () => promessa;
-        promessa.for = (modo: string) => { this.travas.push({ tabela, modo }); return promessa; };
+        promessa.for = (modo: string) => { this.travas.push({ tabela, modo }); this.operacoes.push({ tipo: "trava", tabela, emTransacao: this.emTransacao }); return promessa; };
         return promessa;
       },
     };
@@ -210,6 +222,20 @@ describe("EventosPedidosAdminService", () => {
       expect(db.travas[0]!.tabela).toBe(eventoPedidos);
       expect(db.travas[0]!.modo).toBe("update");
       expect(r).toMatchObject({ id: "pedido-a", buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" });
+    });
+
+    it("trava, atualiza, audita e lê o resumo dentro do tx, nessa ordem", async () => {
+      db.vender({ pedido: pedidoVelho });
+
+      await service.corrigirContato("event-1", "pedido-a", entrada, ator);
+
+      expect(db.transacoes).toBe(1);
+      expect(db.operacoes.length).toBeGreaterThan(0);
+      expect(db.operacoes.filter((o) => !o.emTransacao)).toEqual([]);
+      expect(db.operacoes.filter((o) => o.tipo !== "select").map((o) => o.tipo)).toEqual(["trava", "update", "insert"]);
+      const ultima = db.operacoes[db.operacoes.length - 1]!;
+      expect(ultima.tipo).toBe("select");
+      expect(ultima.tabela).toBe(eventoIngressos);
     });
 
     it("não grava nada quando o contato normalizado é igual ao atual", async () => {
