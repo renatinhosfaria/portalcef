@@ -71,7 +71,7 @@ export class EventosPedidosAdminService {
         throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
       }
 
-      const depois = { email: input.email.trim().toLowerCase(), phone: input.phone.trim() };
+      const depois = { email: input.email.trim().toLowerCase(), phone: input.phone.replace(/\D/g, "").slice(0, 30) };
       const antes = { email: pedido.buyerEmail ?? null, phone: pedido.buyerPhone ?? null };
       if (antes.email !== depois.email || antes.phone !== depois.phone) {
         await tx.update(eventoPedidos).set({ buyerEmail: depois.email, buyerPhone: depois.phone, updatedAt: new Date() }).where(eq(eventoPedidos.id, orderId));
@@ -87,7 +87,9 @@ export class EventosPedidosAdminService {
           metadata: { antes, depois },
         });
       }
-      return (await this.resumos(tx, eventId, orderId))[0]!;
+      const [resumo] = await this.resumos(tx, eventId, orderId);
+      if (!resumo) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "Pedido não encontrado" });
+      return resumo;
     });
   }
 

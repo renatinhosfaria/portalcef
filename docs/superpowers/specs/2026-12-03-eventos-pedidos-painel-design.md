@@ -147,7 +147,7 @@ export const corrigirContatoPedidoSchema = z.object({
 Numa única transação, o serviço:
 
 1. lê o pedido com trava de linha e confirma que é do evento, tem `origin = VENDA` e está `CONFIRMADO` ou `USADO` (senão, 404 `ORDER_NOT_FOUND`);
-2. grava `buyerEmail` em minúsculas e sem espaços, `buyerPhone` sem espaços nas pontas e `updatedAt`;
+2. grava `buyerEmail` em minúsculas e sem espaços, `buyerPhone` só com os dígitos (até 30), como no checkout, e `updatedAt`;
 3. insere em `evento_auditorias`:
 
 | Coluna | Valor |

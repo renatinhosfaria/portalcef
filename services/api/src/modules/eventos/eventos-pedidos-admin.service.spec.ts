@@ -201,7 +201,7 @@ describe("EventosPedidosAdminService", () => {
 
       const r = await service.corrigirContato("event-1", "pedido-a", entrada, ator);
 
-      expect(db.linhas[0]!.eventoPedidos).toMatchObject({ buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" });
+      expect(db.linhas[0]!.eventoPedidos).toMatchObject({ buyerEmail: "ana@exemplo.com", buyerPhone: "34999991234" });
       expect(db.updates).toHaveLength(1);
       expect(db.updates[0]!.tabela).toBe(eventoPedidos);
       expect(db.updates[0]!.valores.updatedAt).toBeInstanceOf(Date);
@@ -216,12 +216,12 @@ describe("EventosPedidosAdminService", () => {
           resourceType: "evento_pedido",
           resourceId: "pedido-a",
           reason: "e-mail errado",
-          metadata: { antes: { email: "velho@x.com", phone: "3499990000" }, depois: { email: "ana@exemplo.com", phone: "34 99999-1234" } },
+          metadata: { antes: { email: "velho@x.com", phone: "3499990000" }, depois: { email: "ana@exemplo.com", phone: "34999991234" } },
       });
       expect(db.travas).toHaveLength(1);
       expect(db.travas[0]!.tabela).toBe(eventoPedidos);
       expect(db.travas[0]!.modo).toBe("update");
-      expect(r).toMatchObject({ id: "pedido-a", buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" });
+      expect(r).toMatchObject({ id: "pedido-a", buyerEmail: "ana@exemplo.com", buyerPhone: "34999991234" });
     });
 
     it("trava, atualiza, audita e lê o resumo dentro do tx, nessa ordem", async () => {
@@ -239,13 +239,36 @@ describe("EventosPedidosAdminService", () => {
     });
 
     it("não grava nada quando o contato normalizado é igual ao atual", async () => {
-      db.vender({ pedido: { ...pedidoVelho, buyerEmail: "ana@exemplo.com", buyerPhone: "34 99999-1234" } });
+      db.vender({ pedido: { ...pedidoVelho, buyerEmail: "ana@exemplo.com", buyerPhone: "34999991234" } });
 
       const r = await service.corrigirContato("event-1", "pedido-a", entrada, ator);
 
       expect(db.updates).toHaveLength(0);
       expect(db.inserts).toHaveLength(0);
       expect(r.buyerEmail).toBe("ana@exemplo.com");
+    });
+
+    it("grava o telefone só com os dígitos, como no checkout", async () => {
+      db.vender({ pedido: pedidoVelho });
+
+      await service.corrigirContato("event-1", "pedido-a", { ...entrada, phone: "(34) 99999-1234" }, ator);
+
+      expect(db.linhas[0]!.eventoPedidos).toMatchObject({ buyerPhone: "34999991234" });
+    });
+
+    it("redigitar com máscara o mesmo telefone não grava nem audita", async () => {
+      db.vender({ pedido: { ...pedidoVelho, buyerEmail: "ana@exemplo.com", buyerPhone: "34999991234" } });
+
+      await service.corrigirContato("event-1", "pedido-a", { ...entrada, phone: "(34) 99999-1234" }, ator);
+
+      expect(db.updates).toHaveLength(0);
+      expect(db.inserts).toHaveLength(0);
+    });
+
+    it("devolve 404 e desfaz quando nenhum ingresso válido sobra para o resumo", async () => {
+      db.vender({ pedido: pedidoVelho, ingresso: { status: "REEMITIDO" } });
+
+      await expect(service.corrigirContato("event-1", "pedido-a", entrada, ator)).rejects.toMatchObject({ response: { code: "ORDER_NOT_FOUND" } });
     });
 
     it.each([
