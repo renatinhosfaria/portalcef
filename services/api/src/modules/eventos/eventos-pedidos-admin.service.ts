@@ -117,7 +117,7 @@ export class EventosPedidosAdminService {
       .innerJoin(eventoTiposIngresso, eq(eventoTiposIngresso.id, eventoItensPedido.ticketTypeId))
       .innerJoin(eventoInventarioAssentos, eq(eventoInventarioAssentos.id, eventoIngressos.inventorySeatId))
       .innerJoin(eventoMapaAssentos, eq(eventoMapaAssentos.id, eventoInventarioAssentos.seatId))
-      .innerJoin(eventoSessoes, eq(eventoSessoes.id, eventoIngressos.sessionId))
+      .innerJoin(eventoSessoes, eq(eventoSessoes.id, eventoPedidos.sessionId))
       .where(and(...filtros))
       .orderBy(desc(eventoPedidos.confirmedAt), asc(eventoIngressos.numero));
 
