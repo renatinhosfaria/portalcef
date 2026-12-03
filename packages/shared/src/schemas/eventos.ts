@@ -92,6 +92,13 @@ export type CancelarCortesiaInput = z.infer<typeof cancelarCortesiaSchema>;
 export type JuntarAlunasInput = z.infer<typeof juntarAlunasSchema>;
 export type SepararAlunaInput = z.infer<typeof separarAlunaSchema>;
 
+export const corrigirContatoPedidoSchema = z.object({
+  email: z.string().trim().email().max(320),
+  phone: z.string().trim().min(8).max(30),
+  motivo: z.string().trim().min(3).max(500),
+}).strict();
+export type CorrigirContatoPedidoInput = z.infer<typeof corrigirContatoPedidoSchema>;
+
 export const criarCupomSchema = z.object({
   id: z.string().uuid().optional(), version: z.number().int().positive().optional(),
   code: z.string().trim().min(1).max(80), name: z.string().trim().max(200).nullable().optional(),

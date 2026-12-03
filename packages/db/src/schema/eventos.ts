@@ -182,6 +182,7 @@ export const eventoAuditoriaAcaoEnum = [
   "BLOQUEADO",
   "CORTESIA_EMITIDA",
   "CORTESIA_CANCELADA",
+  "CONTATO_ALTERADO",
 ] as const;
 export type EventoAuditoriaAcao = (typeof eventoAuditoriaAcaoEnum)[number];
 

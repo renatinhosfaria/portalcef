@@ -95,6 +95,32 @@ export interface IngressoDaAluna {
   sessionStartsAt: Date;
 }
 
+export interface IngressoPedidoAdmin {
+  numero: string;
+  participantName: string;
+  /** Nome da aluna como o comprador digitou. */
+  studentName: string | null;
+  rowLabel: string;
+  seatNumber: string;
+  ticketTypeName: string;
+  /** EMITIDO ou USADO. */
+  status: string;
+}
+
+export interface PedidoAdminResumo {
+  id: string;
+  orderNumber: string;
+  status: "CONFIRMADO" | "USADO";
+  sessionId: string;
+  sessionStartsAt: Date;
+  buyerName: string | null;
+  buyerEmail: string | null;
+  buyerPhone: string | null;
+  totalCents: number;
+  confirmedAt: Date | null;
+  ingressos: IngressoPedidoAdmin[];
+}
+
 export interface AlunaConvidados {
   /** Nome normalizado; identifica a aluna nas ações de juntar e separar. */
   chave: string;
