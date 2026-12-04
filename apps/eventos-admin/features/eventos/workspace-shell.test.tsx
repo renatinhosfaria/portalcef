@@ -115,6 +115,13 @@ describe("itens do mapa e cortesias na navegação", () => {
     expect(textos(itens[nomes.indexOf("Pedidos")])).toEqual(["Pedidos"]);
   });
 
+  it("mostra Relatórios logo depois de Pedidos, sem rótulo de estado", () => {
+    const itens = rotulos(renderizar(readiness.items));
+    const nomes = itens.map((li) => textos(li)[0]);
+    expect(nomes.indexOf("Relatórios")).toBe(nomes.indexOf("Pedidos") + 1);
+    expect(textos(itens[nomes.indexOf("Relatórios")])).toEqual(["Relatórios"]);
+  });
+
   it("Inventário também não mostra rótulo de estado do mapa", () => {
     const itens = rotulos(renderizar([{ key: "MAPA_CONFIRMADO", label: "Mapa", state: "BLOQUEADOR", message: "Confirme o mapa" }]));
     const inventario = itens.find((li) => textos(li)[0] === "Inventário")!;
