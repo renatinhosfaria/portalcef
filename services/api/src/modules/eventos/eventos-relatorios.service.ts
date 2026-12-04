@@ -62,7 +62,7 @@ export class EventosRelatoriosService {
     // desfaz a soma) e as mantém numa conexão só do pool.
     const [sessoes, inventario, pedidos, itens, ingressos, pagamentos, tiposIngresso, cupons] = await db.transaction(
       async (tx: any) => Promise.all([
-        tx.select({ id: eventoSessoes.id, startsAt: eventoSessoes.startsAt }).from(eventoSessoes).where(eq(eventoSessoes.eventId, evento.id)),
+        tx.select({ id: eventoSessoes.id, startsAt: eventoSessoes.startsAt, status: eventoSessoes.status }).from(eventoSessoes).where(eq(eventoSessoes.eventId, evento.id)),
         tx
           .select({
             sessionId: eventoInventarioAssentos.sessionId,

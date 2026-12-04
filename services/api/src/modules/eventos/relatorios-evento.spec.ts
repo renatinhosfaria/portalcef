@@ -9,8 +9,8 @@ function cenario(): DadosRelatorioEvento {
   return {
     evento: { id: "ev-1", titulo: "Espetáculo de Natal" },
     sessoes: [
-      { id: "S2", startsAt: new Date("2026-12-08T22:00:00Z") },
-      { id: "S1", startsAt: new Date("2026-12-07T22:00:00Z") },
+      { id: "S2", startsAt: new Date("2026-12-08T22:00:00Z"), status: "PUBLICADA" },
+      { id: "S1", startsAt: new Date("2026-12-07T22:00:00Z"), status: "PUBLICADA" },
     ],
     inventario: [
       { sessionId: "S1", status: "VENDIDO", quantidade: 4 },
@@ -84,10 +84,36 @@ describe("montarRelatorioVendas", () => {
     expect(montarRelatorioVendas(dados, AGORA).resumo.pedidosPagos).toBe(4);
   });
 
+  it("sessões canceladas e em rascunho ficam fora dos lugares à venda e da ocupação", () => {
+    const dados = cenario();
+    dados.sessoes[0].status = "ESGOTADA";
+    dados.sessoes[1].status = "ENCERRADA";
+    dados.sessoes.push(
+      { id: "S3", startsAt: new Date("2026-12-09T22:00:00Z"), status: "CANCELADA" },
+      { id: "S4", startsAt: new Date("2026-12-10T22:00:00Z"), status: "RASCUNHO" },
+    );
+    dados.inventario.push(
+      { sessionId: "S3", status: "VENDIDO", quantidade: 1 },
+      { sessionId: "S3", status: "DISPONIVEL", quantidade: 5 },
+      { sessionId: "S3", status: "BLOQUEADO", quantidade: 2 },
+      { sessionId: "S4", status: "DISPONIVEL", quantidade: 8 },
+      { sessionId: "S4", status: "RESERVADO", quantidade: 1 },
+    );
+    dados.pedidos.push({ id: "P7", orderNumber: "P7", sessionId: "S3", origin: "VENDA", status: "CONFIRMADO", totalCents: 4500, offerDiscountCents: 0, couponDiscountCents: 0, appliedCouponId: null });
+    dados.itens.push({ orderId: "P7", ticketTypeId: "inteira", totalPriceCents: 4500 });
+    dados.ingressos.push({ orderId: "P7", ticketTypeId: "inteira", status: "EMITIDO" });
+
+    const r = montarRelatorioVendas(dados, AGORA);
+    expect(r.resumo).toEqual({ pedidosPagos: 5, ingressosVendidos: 6, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5 });
+    expect(r.sessoes.map((s) => s.sessionId)).toEqual(["S1", "S2", "S3", "S4"]);
+    expect(r.sessoes[2]).toEqual({ sessionId: "S3", startsAt: "2026-12-09T22:00:00.000Z", lugaresAVenda: 0, vendidos: 1, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0 });
+    expect(r.sessoes[3]).toEqual({ sessionId: "S4", startsAt: "2026-12-10T22:00:00.000Z", lugaresAVenda: 0, vendidos: 0, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0 });
+  });
+
   it("evento sem vendas e com sessão sem inventário", () => {
     const dados: DadosRelatorioEvento = {
       evento: { id: "ev-2", titulo: "Vazio" },
-      sessoes: [{ id: "S1", startsAt: new Date("2026-12-07T22:00:00Z") }],
+      sessoes: [{ id: "S1", startsAt: new Date("2026-12-07T22:00:00Z"), status: "PUBLICADA" }],
       inventario: [], pedidos: [], itens: [], ingressos: [], pagamentos: [], tiposIngresso: [], cupons: [],
     };
     const r = montarRelatorioVendas(dados, AGORA);

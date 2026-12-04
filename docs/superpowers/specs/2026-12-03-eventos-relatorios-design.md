@@ -80,13 +80,15 @@ Suposições minhas, não contestadas:
 | Pedidos pagos | Quantidade de pedidos pagos |
 | Ingressos vendidos | Ingressos válidos de pedidos pagos |
 | Cortesias | Ingressos válidos de cortesia |
-| Lugares à venda | Lugares do inventário de todas as sessões, menos os `BLOQUEADO` |
-| Lugares livres | Lugares `DISPONIVEL` ou `LIBERADO` |
-| Ocupação | (vendidos + cortesias) ÷ lugares à venda; 0 quando não há lugar à venda |
+| Lugares à venda | Lugares do inventário das sessões à venda, menos os `BLOQUEADO` |
+| Lugares livres | Lugares `DISPONIVEL` ou `LIBERADO` das sessões à venda |
+| Ocupação | (vendidos + cortesias das sessões à venda) ÷ lugares à venda; 0 quando não há lugar à venda |
+
+Sessão à venda é a que está ou esteve aberta ao público: status `PUBLICADA`, `ESGOTADA` ou `ENCERRADA`. Sessões `CANCELADA` e `RASCUNHO` não entram nos lugares, nos livres nem na ocupação (decisão de 04/12/2026), mas os ingressos vendidos nelas continuam contados em "Ingressos vendidos".
 
 ### Por sessão
 
-Uma linha por sessão do evento, em ordem de `startsAt`: data e hora, lugares à venda, vendidos, cortesias, bloqueados, em reserva (`RESERVADO`, carrinhos ainda abertos), livres e ocupação, com as mesmas regras do resumo aplicadas à sessão.
+Uma linha por sessão do evento, em ordem de `startsAt`: data e hora, lugares à venda, vendidos, cortesias, bloqueados, em reserva (`RESERVADO`, carrinhos ainda abertos), livres e ocupação, com as mesmas regras do resumo aplicadas à sessão. Sessão cancelada ou em rascunho continua na tabela, com lugares, bloqueados, em reserva, livres e ocupação zerados, e mostra os vendidos e as cortesias que tiver.
 
 ### Por tipo de ingresso
 

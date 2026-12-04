@@ -7,10 +7,12 @@ import type {
 
 export const STATUS_PEDIDO_PAGO = ["CONFIRMADO", "USADO", "NO_SHOW"] as const;
 export const STATUS_INGRESSO_VALIDO = ["EMITIDO", "USADO"] as const;
+/** Sessões que estão ou estiveram à venda; canceladas e em rascunho ficam fora dos lugares à venda. */
+export const STATUS_SESSAO_A_VENDA = ["PUBLICADA", "ESGOTADA", "ENCERRADA"] as const;
 
 export interface DadosRelatorioEvento {
   evento: { id: string; titulo: string };
-  sessoes: Array<{ id: string; startsAt: Date }>;
+  sessoes: Array<{ id: string; startsAt: Date; status: string }>;
   inventario: Array<{ sessionId: string; status: string; quantidade: number }>;
   pedidos: Array<{ id: string; orderNumber: string; sessionId: string; origin: string; status: string; totalCents: number; offerDiscountCents: number; couponDiscountCents: number; appliedCouponId: string | null }>;
   itens: Array<{ orderId: string; ticketTypeId: string; totalPriceCents: number }>;
@@ -66,8 +68,12 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
   const ingressosVendidos = ingressosValidos.filter((ingresso) => idsPagos.has(ingresso.orderId));
   const ingressosCortesia = ingressosValidos.filter((ingresso) => idsCortesia.has(ingresso.orderId));
 
+  const sessoesAVenda = new Set(
+    dados.sessoes.filter((sessao) => (STATUS_SESSAO_A_VENDA as readonly string[]).includes(sessao.status)).map((sessao) => sessao.id),
+  );
+  const inventarioAVenda = dados.inventario.filter((linha) => sessoesAVenda.has(linha.sessionId));
   const lugaresDoInventario = (sessionId: string | null, status: (s: string) => boolean) =>
-    soma(dados.inventario.filter((linha) => (sessionId === null || linha.sessionId === sessionId) && status(linha.status)).map((linha) => linha.quantidade));
+    soma(inventarioAVenda.filter((linha) => (sessionId === null || linha.sessionId === sessionId) && status(linha.status)).map((linha) => linha.quantidade));
   const ehLivre = (status: string) => status === "DISPONIVEL" || status === "LIBERADO";
   const naoBloqueado = (status: string) => status !== "BLOQUEADO";
 
@@ -92,6 +98,7 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
   });
 
   const lugaresAVenda = lugaresDoInventario(null, naoBloqueado);
+  const ocupadosAVenda = soma(sessoes.filter((sessao) => sessoesAVenda.has(sessao.sessionId)).map((sessao) => sessao.vendidos + sessao.cortesias));
 
   const itensPagos = dados.itens.filter((item) => idsPagos.has(item.orderId));
   const itensPorTipo = agrupar(itensPagos, (item) => item.ticketTypeId);
@@ -137,7 +144,7 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
       cortesias: ingressosCortesia.length,
       lugaresAVenda,
       lugaresLivres: lugaresDoInventario(null, ehLivre),
-      ocupacao: calcularOcupacao(ingressosVendidos.length + ingressosCortesia.length, lugaresAVenda),
+      ocupacao: calcularOcupacao(ocupadosAVenda, lugaresAVenda),
     },
     sessoes,
     tiposIngresso,
