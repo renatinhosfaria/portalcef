@@ -66,7 +66,7 @@ Suposições minhas, não contestadas:
 
 ## Definições comuns
 
-- **Pedido pago:** `origin = VENDA` e `status` em `CONFIRMADO` ou `USADO`, o mesmo critério da aba Pedidos.
+- **Pedido pago:** `origin = VENDA` e `status` em `CONFIRMADO`, `USADO` ou `NO_SHOW`. É o critério da aba Pedidos mais o `NO_SHOW`, que hoje nenhum código grava, mas que continua sendo dinheiro recebido; a aba "Alunas convidadas" já o trata como pago.
 - **Ingresso válido:** `evento_ingressos.status` em `EMITIDO` ou `USADO`. Reemitidos, revogados e cancelados não contam.
 - **Cortesia:** ingresso válido de pedido com `origin = CORTESIA`.
 - Os relatórios cobrem o evento inteiro, todas as sessões, sem filtro de período. Valores em centavos inteiros. Datas exibidas no fuso `America/Sao_Paulo`.
@@ -116,7 +116,7 @@ Uma linha por tipo de ingresso com venda, em ordem alfabética:
 | − Taxas do Stripe | Soma de `taxaStripeCents` dos pagamentos aprovados desses pedidos |
 | **= Líquido para a escola** | Receita − estornos − taxas |
 
-O valor de tabela é derivado da receita e dos descontos, e não lido de `subtotalCents`, para que a cascata feche também nos pedidos antigos.
+O valor de tabela é derivado da receita e dos descontos, e não lido de `subtotalCents`, para que a cascata feche também nos pedidos antigos. A linha do desconto por quantidade só aparece quando for maior que zero, como no relatório de vendas.
 
 No Brasil o Stripe não devolve a taxa quando há estorno, por isso a taxa continua descontada mesmo nos pedidos estornados.
 
@@ -167,6 +167,7 @@ Método novo em `PaymentsService`:
 
 ```typescript
 export interface FinanceiroCobrancaStripe {
+  paymentIntentId: string;
   chargeId: string;
   taxaCents: number;
   liquidoCents: number;
@@ -234,11 +235,11 @@ O serviço faz poucas consultas, sem nenhuma por pedido:
 - pagamentos aprovados desses pedidos;
 - cupons do evento.
 
-As linhas vão para duas funções puras, em `services/api/src/modules/eventos/relatorios-evento.ts`:
+As linhas vão para duas funções puras, em `services/api/src/modules/eventos/relatorios-evento.ts`. As duas recebem o mesmo conjunto de dados, carregado por uma só rotina do serviço:
 
 ```typescript
-export function montarRelatorioVendas(dados: DadosRelatorioVendas, geradoEm: Date): RelatorioVendasEvento
-export function montarRelatorioFinanceiro(dados: DadosRelatorioFinanceiro, geradoEm: Date): RelatorioFinanceiroEvento
+export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Date): RelatorioVendasEvento
+export function montarRelatorioFinanceiro(dados: DadosRelatorioEvento, geradoEm: Date): RelatorioFinanceiroEvento
 ```
 
 Os tipos de resposta ficam em `packages/shared/src/types/eventos.ts`:
@@ -371,6 +372,8 @@ Todos escritos antes do código, seguindo TDD.
 **Estorno:** `registrarEstorno` grava o total e não diminui um valor maior já gravado; `handleChargeRefunded` chama `registrarEstorno` com `amount_refunded` e continua devolvendo o uso do cupom.
 
 **Migration:** o teste do schema (`packages/db/src/schema/eventos.test.ts`) confere as colunas novas, o padrão de `estornado_cents` e o índice parcial.
+
+**Integração com Postgres real** (`scripts/testar-concorrencia-eventos.sh`, banco descartável): as consultas do serviço dos relatórios alimentam as funções de cálculo com os números esperados de um cenário montado no banco; a seleção de pagamentos sem taxa respeita a espera de 1 hora e ignora pagamentos sem referência; e `registrarEstorno` não diminui o valor gravado.
 
 **Tela:**
 - o item "Relatórios" aparece no menu do evento;
