@@ -16,6 +16,7 @@
     "@essencia/shared": "workspace:*",
     "@essencia/tailwind-config": "workspace:*",
     "@essencia/ui": "workspace:*",
+    "@react-pdf/renderer": "^4.3.1",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.469.0",
     "next": "15.5.25",

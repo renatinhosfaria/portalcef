@@ -1,0 +1,34 @@
+import { renderToBuffer } from "@react-pdf/renderer";
+import { describe, expect, it } from "vitest";
+import { DocumentoRelatorio } from "./documento-relatorio";
+import { exemploFinanceiro, exemploVendas } from "./exemplos-relatorio";
+import { visaoFinanceiro, visaoVendas } from "./visao-relatorio";
+
+const cabecalho = (buffer: Buffer) => buffer.subarray(0, 5).toString();
+
+describe("DocumentoRelatorio (biblioteca real)", () => {
+  it("gera um PDF válido do relatório de vendas", async () => {
+    expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visaoVendas(exemploVendas)} />))).toBe("%PDF-");
+  });
+
+  it("gera um PDF válido do relatório financeiro", async () => {
+    expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visaoFinanceiro(exemploFinanceiro)} />))).toBe("%PDF-");
+  });
+
+  it("aguenta título com emoji e tabela longa", async () => {
+    const visao = {
+      ...visaoVendas(exemploVendas),
+      evento: "Natal ✨ 2026",
+      blocos: [
+        {
+          titulo: "Tabela longa",
+          colunas: ["Item", "Qtd", "Valor"],
+          linhas: Array.from({ length: 60 }, (_, i) => [`Linha ${i + 1}`, String(i), `R$ ${i},00`]),
+          total: ["Total", "60", "R$ 1.770,00"],
+          vazio: "Nada.",
+        },
+      ],
+    };
+    expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visao} />))).toBe("%PDF-");
+  });
+});

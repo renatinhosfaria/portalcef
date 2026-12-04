@@ -1,5 +1,6 @@
 import type { IngressoPublico } from "@essencia/shared/types";
-import { baixarArquivo, compartilharOuBaixar, gerarPdfIngressos, nomeArquivoIngresso } from "@essencia/components/eventos/pdf-ingresso";
+import { baixarArquivo, gerarPdfIngressos, nomeArquivoIngresso } from "@essencia/components/eventos/pdf-ingresso";
+import { compartilharArquivo } from "../compartilhar-arquivo";
 import { carregarArteAdmin } from "../cortesias/baixar-voucher";
 import { obterVoucherPedido } from "./api-pedidos";
 
@@ -23,16 +24,5 @@ export async function baixarVoucher(eventId: string, orderId: string, numero?: s
 
 export async function compartilharVoucherPedido(eventId: string, orderId: string, numero?: string): Promise<"compartilhado" | "baixado" | "cancelado"> {
   const arquivo = await prepararArquivo(eventId, orderId, numero);
-  try {
-    return await compartilharOuBaixar(arquivo);
-  } catch (erro) {
-    const nome = typeof erro === "object" && erro !== null ? (erro as { name?: unknown }).name : undefined;
-    if (nome === "AbortError") return "cancelado";
-    // O navegador pode ter perdido o gesto do usuário durante as etapas assíncronas: cai no download do mesmo arquivo.
-    if (nome === "NotAllowedError") {
-      baixarArquivo(arquivo);
-      return "baixado";
-    }
-    throw erro;
-  }
+  return compartilharArquivo(arquivo);
 }
