@@ -1,7 +1,7 @@
 const base = require('./jest.eventos.config');
 module.exports = {
   ...base,
-  testMatch: ['<rootDir>/test/eventos-concorrencia.integracao.ts'],
+  testMatch: ['<rootDir>/test/*.integracao.ts'],
   testRegex: undefined,
   transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: { rootDir: '.', isolatedModules: true } }] },
   moduleNameMapper: {
