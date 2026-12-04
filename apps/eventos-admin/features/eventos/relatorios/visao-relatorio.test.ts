@@ -21,7 +21,7 @@ describe("visaoVendas", () => {
       avisos: [],
     });
     expect(visao.cartoes.map((c) => [c.rotulo, c.valor])).toEqual([
-      ["Pedidos pagos", "4"], ["Ingressos vendidos", "5"], ["Cortesias", "1"], ["Lugares livres", "5"], ["Ocupação", "50%"],
+      ["Pedidos pagos", "4"], ["Ingressos vendidos", "5"], ["Cortesias", "1"], ["Lugares à venda", "12"], ["Lugares livres", "5"], ["Ocupação", "50%"],
     ]);
     expect(visao.blocos.map((b) => b.titulo)).toEqual(["Por sessão", "Por tipo de ingresso", "Cupons e pacotes"]);
   });

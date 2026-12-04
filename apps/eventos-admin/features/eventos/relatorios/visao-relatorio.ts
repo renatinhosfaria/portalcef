@@ -45,6 +45,7 @@ export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
       { rotulo: "Pedidos pagos", valor: numero(r.resumo.pedidosPagos) },
       { rotulo: "Ingressos vendidos", valor: numero(r.resumo.ingressosVendidos) },
       { rotulo: "Cortesias", valor: numero(r.resumo.cortesias) },
+      { rotulo: "Lugares à venda", valor: numero(r.resumo.lugaresAVenda) },
       { rotulo: "Lugares livres", valor: numero(r.resumo.lugaresLivres) },
       { rotulo: "Ocupação", valor: formatarPercentual(r.resumo.ocupacao) },
     ],
