@@ -1,7 +1,7 @@
 # Relatórios de vendas e financeiro do evento — Design
 
 **Data:** 2026-12-03
-**Status:** desenho aprovado por Renato em 2026-12-03, aguardando a revisão do documento
+**Status:** implementado em 2026-12-03 na branch `feat/eventos-relatorios`, aguardando deploy com `--migrar`
 **Contexto:** a diretora do Colégio Essência Feliz pediu um relatório de vendas e um relatório financeiro para cada evento.
 
 ## Intenção
