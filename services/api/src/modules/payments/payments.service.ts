@@ -29,6 +29,15 @@ type CreateCheckoutSessionInput = {
   eventCheckoutKey?: string;
 };
 
+export interface FinanceiroCobrancaStripe {
+  paymentIntentId: string;
+  chargeId: string;
+  taxaCents: number;
+  liquidoCents: number;
+  estornadoCents: number;
+  moeda: string;
+}
+
 /**
  * PaymentsService
  *
@@ -350,6 +359,49 @@ export class PaymentsService {
   async obterClientSecretSeAberta(id: string): Promise<string | null> {
     const session = await this.stripe.checkout.sessions.retrieve(id);
     return session.status === "open" ? session.client_secret ?? null : null;
+  }
+
+  /**
+   * Lê do Stripe a taxa, o líquido e o valor estornado da cobrança de um pagamento.
+   * Devolve null quando ainda não há cobrança ou balance transaction (a taxa só
+   * existe depois que o Stripe liquida a cobrança). Erros do Stripe se propagam.
+   */
+  async obterFinanceiroCobranca(ref: {
+    paymentIntentId: string | null;
+    checkoutSessionId: string | null;
+  }): Promise<FinanceiroCobrancaStripe | null> {
+    let intent: Stripe.PaymentIntent | null = null;
+
+    if (ref.paymentIntentId) {
+      intent = await this.stripe.paymentIntents.retrieve(ref.paymentIntentId, {
+        expand: ["latest_charge.balance_transaction"],
+      });
+    } else if (ref.checkoutSessionId) {
+      const sessao = await this.stripe.checkout.sessions.retrieve(
+        ref.checkoutSessionId,
+        { expand: ["payment_intent.latest_charge.balance_transaction"] },
+      );
+      // Objeto não expandido chega como string e conta como ausente.
+      intent =
+        sessao.payment_intent && typeof sessao.payment_intent !== "string"
+          ? sessao.payment_intent
+          : null;
+    }
+
+    const cobranca = intent?.latest_charge;
+    if (!intent || !cobranca || typeof cobranca === "string") return null;
+
+    const transacao = cobranca.balance_transaction;
+    if (!transacao || typeof transacao === "string") return null;
+
+    return {
+      paymentIntentId: intent.id,
+      chargeId: cobranca.id,
+      taxaCents: transacao.fee,
+      liquidoCents: transacao.net,
+      estornadoCents: cobranca.amount_refunded,
+      moeda: transacao.currency,
+    };
   }
 
   private montarParametrosCheckout(

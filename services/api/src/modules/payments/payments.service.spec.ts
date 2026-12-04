@@ -219,3 +219,126 @@ describe("PaymentsService checkout sessions", () => {
     });
   });
 });
+
+describe("PaymentsService.obterFinanceiroCobranca", () => {
+  const cobranca = {
+    id: "ch_1",
+    amount_refunded: 500,
+    balance_transaction: { fee: 249, net: 4251, currency: "brl" },
+  };
+
+  function criarServico() {
+    const service = new PaymentsService({ get: () => "sk_test_x" } as any);
+    const retrieve = jest.fn();
+    const sessao = jest.fn();
+    (service as any).stripe = {
+      paymentIntents: { retrieve },
+      checkout: { sessions: { retrieve: sessao } },
+    };
+    return { service, retrieve, sessao };
+  }
+
+  it("lê taxa, líquido e estorno do PaymentIntent expandido", async () => {
+    const { service, retrieve, sessao } = criarServico();
+    retrieve.mockResolvedValue({ id: "pi_1", latest_charge: cobranca });
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: "pi_1",
+        checkoutSessionId: "cs_1",
+      }),
+    ).resolves.toEqual({
+      paymentIntentId: "pi_1",
+      chargeId: "ch_1",
+      taxaCents: 249,
+      liquidoCents: 4251,
+      estornadoCents: 500,
+      moeda: "brl",
+    });
+    expect(retrieve).toHaveBeenCalledWith("pi_1", {
+      expand: ["latest_charge.balance_transaction"],
+    });
+    expect(sessao).not.toHaveBeenCalled();
+  });
+
+  it("usa a checkout session quando falta o PaymentIntent", async () => {
+    const { service, sessao } = criarServico();
+    sessao.mockResolvedValue({
+      payment_intent: { id: "pi_2", latest_charge: cobranca },
+    });
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: null,
+        checkoutSessionId: "cs_2",
+      }),
+    ).resolves.toMatchObject({ paymentIntentId: "pi_2", taxaCents: 249 });
+    expect(sessao).toHaveBeenCalledWith("cs_2", {
+      expand: ["payment_intent.latest_charge.balance_transaction"],
+    });
+  });
+
+  it.each([
+    ["sem cobrança", { id: "pi_1", latest_charge: null }],
+    ["cobrança não expandida", { id: "pi_1", latest_charge: "ch_1" }],
+    [
+      "sem balance transaction",
+      { id: "pi_1", latest_charge: { ...cobranca, balance_transaction: null } },
+    ],
+    [
+      "balance transaction não expandido",
+      {
+        id: "pi_1",
+        latest_charge: { ...cobranca, balance_transaction: "txn_1" },
+      },
+    ],
+  ])("devolve null quando a taxa ainda não existe: %s", async (_caso, intent) => {
+    const { service, retrieve } = criarServico();
+    retrieve.mockResolvedValue(intent);
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: "pi_1",
+        checkoutSessionId: null,
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("devolve null sem chamar o Stripe quando não há referência", async () => {
+    const { service, retrieve, sessao } = criarServico();
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: null,
+        checkoutSessionId: null,
+      }),
+    ).resolves.toBeNull();
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(sessao).not.toHaveBeenCalled();
+  });
+
+  it("devolve null quando a session não tem PaymentIntent", async () => {
+    const { service, sessao } = criarServico();
+    sessao.mockResolvedValue({ payment_intent: null });
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: null,
+        checkoutSessionId: "cs_3",
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("propaga erros do Stripe", async () => {
+    const { service, retrieve } = criarServico();
+    const erro = new Error("falha no Stripe");
+    retrieve.mockRejectedValue(erro);
+
+    await expect(
+      service.obterFinanceiroCobranca({
+        paymentIntentId: "pi_1",
+        checkoutSessionId: null,
+      }),
+    ).rejects.toBe(erro);
+  });
+});
