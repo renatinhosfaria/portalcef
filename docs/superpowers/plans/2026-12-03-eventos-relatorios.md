@@ -49,7 +49,7 @@ Entradas que a spec implica, mas que nenhum teste óbvio cobriria. Cada linha te
 
 ---
 
-### Tarefa 1: Migration e schema de `evento_pagamentos`
+### Task 1: Migration e schema de `evento_pagamentos`
 
 **Arquivos:**
 - Modificar: `packages/db/src/schema/eventos.ts` (tabela `eventoPagamentos`)
@@ -104,7 +104,7 @@ Expected: todos os testes PASS e o build sem erro.
 
 ---
 
-### Tarefa 2: Busca da taxa no Stripe (`PaymentsService.obterFinanceiroCobranca`)
+### Task 2: Busca da taxa no Stripe (`PaymentsService.obterFinanceiroCobranca`)
 
 **Arquivos:**
 - Modificar: `services/api/src/modules/payments/payments.service.ts`
@@ -170,7 +170,7 @@ Exporte a interface do próprio arquivo. Um objeto não expandido chega como `st
 
 ---
 
-### Tarefa 3: Estorno gravado pelo webhook
+### Task 3: Estorno gravado pelo webhook
 
 **Arquivos:**
 - Modificar: `services/api/src/modules/eventos/eventos-pagamentos.service.ts`
@@ -220,7 +220,7 @@ Em `payments-webhook.controller.spec.ts`:
 
 ---
 
-### Tarefa 4: Tarefa que traz as taxas do Stripe
+### Task 4: Tarefa que traz as taxas do Stripe
 
 **Arquivos:**
 - Criar: `services/api/src/modules/eventos/eventos-taxas-stripe.service.ts` e `.spec.ts`
@@ -288,7 +288,7 @@ Os métodos de banco usam um `db` falso que guarda o encadeamento (`select/from/
 
 ---
 
-### Tarefa 5: Tipos dos relatórios e funções de cálculo
+### Task 5: Tipos dos relatórios e funções de cálculo
 
 **Arquivos:**
 - Modificar: `packages/shared/src/types/eventos.ts`
@@ -401,7 +401,7 @@ Siga as regras das seções "Relatório de vendas" e "Relatório financeiro" da 
 
 ---
 
-### Tarefa 6: Serviço e rotas dos relatórios
+### Task 6: Serviço e rotas dos relatórios
 
 **Arquivos:**
 - Criar: `services/api/src/modules/eventos/eventos-relatorios.service.ts` e `.spec.ts`
@@ -466,7 +466,7 @@ Nenhuma consulta por pedido. Converta `offerDiscountCents` e `couponDiscountCent
 
 ---
 
-### Tarefa 7: Integração com Postgres real
+### Task 7: Integração com Postgres real
 
 **Arquivos:**
 - Criar: `services/api/test/eventos-relatorios.integracao.ts`
@@ -501,7 +501,7 @@ Expected: as suítes de concorrência e de relatórios passam. Se uma consulta d
 
 ---
 
-### Tarefa 8: Cliente da API e visão dos relatórios no painel
+### Task 8: Cliente da API e visão dos relatórios no painel
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/features/eventos/buscar-api.ts`, com a função `buscar` que hoje é privada em `pedidos/api-pedidos.ts`. `api-pedidos.ts` passa a importá-la.
@@ -584,7 +584,7 @@ expect(nomeArquivoRelatorio("vendas", "✨✨", "2026-12-03T15:00:00.000Z")).toB
 
 ---
 
-### Tarefa 9: PDF do relatório
+### Task 9: PDF do relatório
 
 **Arquivos:**
 - Modificar: `apps/eventos-admin/package.json` (`"@react-pdf/renderer": "^4.3.1"` em `dependencies`) e `pnpm-lock.yaml` (`pnpm install`)
@@ -635,7 +635,7 @@ export function gerarPdfRelatorio(visao: VisaoRelatorio): Promise<File>
 
 ---
 
-### Tarefa 10: Aba "Relatórios" no painel do evento
+### Task 10: Aba "Relatórios" no painel do evento
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/features/eventos/relatorios/aba-relatorio.tsx` e `.test.tsx`
@@ -687,7 +687,7 @@ Textos fixos, exatamente assim:
 
 ---
 
-### Tarefa 11: Verificação final
+### Task 11: Verificação final
 
 **Arquivos:**
 - Modificar: `docs/superpowers/specs/2026-12-03-eventos-relatorios-design.md` (linha **Status**)
