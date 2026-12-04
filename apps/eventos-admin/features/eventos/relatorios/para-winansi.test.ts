@@ -23,7 +23,7 @@ describe("paraWinAnsi", () => {
     expect(paraWinAnsi("  € ‚ƒ„… †‡ˆ‰ Š‹Œ Ž ‘’“” •–— ˜™ š›œ žŸ  ")).toBe("€ ‚ƒ„… †‡ˆ‰ Š‹Œ Ž ‘’“” •–— ˜™ š›œ žŸ");
   });
 
-  it("troca o símbolo de menos (U+2212), que o PDF não tem", () => {
-    expect(paraWinAnsi("−R$ 5,00")).toBe("R$ 5,00");
+  it("troca o símbolo de menos (U+2212), que o PDF não tem, por hífen", () => {
+    expect(paraWinAnsi("R$ −2,49")).toBe("R$ -2,49");
   });
 });

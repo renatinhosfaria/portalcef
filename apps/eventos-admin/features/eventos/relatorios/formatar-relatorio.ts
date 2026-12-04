@@ -21,7 +21,7 @@ export function formatarDataHora(iso: string): string {
 export function nomeArquivoRelatorio(tipo: "vendas" | "financeiro", titulo: string, geradoEmIso: string): string {
   const slug = titulo
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036F]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
