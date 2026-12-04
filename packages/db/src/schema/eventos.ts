@@ -898,6 +898,13 @@ export const eventoPagamentos = pgTable(
     preparacaoCheckout: jsonb("preparacao_checkout").$type<PreparacaoCheckoutEvento>(),
     lastWebhookEventId: varchar("last_webhook_event_id", { length: 255 }),
     processedAt: timestamp("processed_at", { withTimezone: true }),
+    stripeChargeId: varchar("stripe_charge_id", { length: 255 }),
+    taxaStripeCents: integer("taxa_stripe_cents"),
+    liquidoStripeCents: integer("liquido_stripe_cents"),
+    estornadoCents: integer("estornado_cents").notNull().default(0),
+    taxaSincronizadaEm: timestamp("taxa_sincronizada_em", { withTimezone: true }),
+    taxaTentativaEm: timestamp("taxa_tentativa_em", { withTimezone: true }),
+    taxaErro: text("taxa_erro"),
     ...timestamps(),
   },
   (table) => ({
@@ -912,6 +919,13 @@ export const eventoPagamentos = pgTable(
       "evento_pagamentos_non_negative_amounts",
       sql`${table.expectedAmountCents} >= 0 AND (${table.receivedAmountCents} IS NULL OR ${table.receivedAmountCents} >= 0)`,
     ),
+    taxasNaoNegativas: check(
+      "evento_pagamentos_taxas_nao_negativas",
+      sql`(${table.taxaStripeCents} IS NULL OR ${table.taxaStripeCents} >= 0) AND (${table.liquidoStripeCents} IS NULL OR ${table.liquidoStripeCents} >= 0) AND ${table.estornadoCents} >= 0`,
+    ),
+    taxaPendenteIdx: index("idx_evento_pagamentos_taxa_pendente")
+      .on(table.processedAt)
+      .where(sql`${table.status} = 'APROVADO' AND ${table.taxaSincronizadaEm} IS NULL`),
   }),
 );
 export type EventoPagamento = typeof eventoPagamentos.$inferSelect;

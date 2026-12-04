@@ -7,6 +7,7 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import {
   eventoInventarioAssentos,
   eventoIngressos,
+  eventoPagamentos,
   eventoPedidos,
   eventoSessoes,
   eventoTokensConsulta,
@@ -260,4 +261,22 @@ test("eventos guardam a classificação indicativa opcional com faixas válidas"
   const migracao = readFileSync(join(__dirname, "../../drizzle/0061_eventos_classificacao_etaria.sql"), "utf8");
   assert.match(migracao, /ADD COLUMN "classificacao_etaria" text/);
   assert.match(migracao, /eventos_valid_classificacao_etaria/);
+});
+
+test("pagamentos guardam taxa, líquido e estorno do Stripe", () => {
+  for (const coluna of ["stripeChargeId", "taxaStripeCents", "liquidoStripeCents", "taxaSincronizadaEm", "taxaTentativaEm", "taxaErro"] as const) {
+    assert.ok(coluna in eventoPagamentos);
+    assert.equal(eventoPagamentos[coluna].notNull, false);
+  }
+  assert.equal(eventoPagamentos.estornadoCents.notNull, true);
+  assert.equal(eventoPagamentos.estornadoCents.default, 0);
+  const config = getTableConfig(eventoPagamentos);
+  assert.ok(config.checks.some((c) => c.name === "evento_pagamentos_taxas_nao_negativas"));
+  assert.ok(config.indexes.some((i) => i.config.name === "idx_evento_pagamentos_taxa_pendente"));
+  const migracao = readFileSync(join(__dirname, "../../drizzle/0062_eventos_taxas_stripe.sql"), "utf8");
+  assert.match(migracao, /ADD COLUMN "estornado_cents" integer DEFAULT 0 NOT NULL/);
+  assert.match(migracao, /CREATE INDEX "idx_evento_pagamentos_taxa_pendente"[\s\S]*WHERE "status" = 'APROVADO' AND "taxa_sincronizada_em" IS NULL/);
+  assert.doesNotMatch(migracao, /DROP|DELETE|UPDATE/i);
+  const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
+  assert.ok(journal.entries.some((entry: { tag: string }) => entry.tag === "0062_eventos_taxas_stripe"));
 });
