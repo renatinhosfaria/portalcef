@@ -83,6 +83,7 @@ describe("PaymentsWebhookController - Eventos", () => {
 
   it("reverte cupom de pedido de Evento em charge.refunded sem tocar na loja", async () => {
     const eventosPagamentos = {
+      registrarEstorno: jest.fn().mockResolvedValue(true),
       reverterUsoPorPagamento: jest.fn().mockResolvedValue(true),
     };
     const loja = { reconcileStripeRefund: jest.fn().mockResolvedValue(undefined) };
@@ -100,6 +101,10 @@ describe("PaymentsWebhookController - Eventos", () => {
       metadata: { eventOrderId: "pedido-evento-1" },
     });
 
+    expect(eventosPagamentos.registrarEstorno).toHaveBeenCalledWith("pi_evento", 1000);
+    expect(eventosPagamentos.registrarEstorno.mock.invocationCallOrder[0]).toBeLessThan(
+      eventosPagamentos.reverterUsoPorPagamento.mock.invocationCallOrder[0],
+    );
     expect(eventosPagamentos.reverterUsoPorPagamento).toHaveBeenCalledWith(
       "pi_evento",
       "charge.refunded",
@@ -110,6 +115,7 @@ describe("PaymentsWebhookController - Eventos", () => {
 
   it("reconcilia a loja quando metadata e PaymentIntent de Evento entram em conflito", async () => {
     const eventosPagamentos = {
+      registrarEstorno: jest.fn().mockResolvedValue(false),
       reverterUsoPorPagamento: jest.fn().mockResolvedValue(false),
     };
     const loja = { reconcileStripeRefund: jest.fn().mockResolvedValue(undefined) };
@@ -132,6 +138,7 @@ describe("PaymentsWebhookController - Eventos", () => {
       "charge.refunded",
       "pedido-evento-errado",
     );
+    expect(eventosPagamentos.registrarEstorno).toHaveBeenCalledWith("pi_loja", 1000);
     expect(loja.reconcileStripeRefund).toHaveBeenCalledWith({
       paymentIntentId: "pi_loja",
       stripeRefundId: "ch_conflito",

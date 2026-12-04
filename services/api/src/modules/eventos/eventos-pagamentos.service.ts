@@ -10,6 +10,7 @@ import {
   eventoReservas,
   lte,
   or,
+  sql,
   type Database,
 } from "@essencia/db";
 import { DatabaseService } from "../../common/database/database.service";
@@ -47,6 +48,23 @@ export class EventosPagamentosService {
 
   async reverterUsoPorPedido(orderId: string, motivo: string, db: Database = this.db): Promise<void> {
     await this.cuponsService?.reverterUsoPorPedido(orderId, motivo, db);
+  }
+
+  /**
+   * Grava o total estornado de uma cobrança do Stripe no pagamento do evento.
+   * O valor nunca diminui (GREATEST), pois a tarefa agendada também o grava.
+   * Devolve false quando o PaymentIntent não é de um pagamento de evento.
+   */
+  async registrarEstorno(paymentIntentId: string, estornadoCents: number): Promise<boolean> {
+    const linhas = await this.db
+      .update(eventoPagamentos)
+      .set({
+        estornadoCents: sql`GREATEST(${eventoPagamentos.estornadoCents}, ${estornadoCents})`,
+        updatedAt: new Date(),
+      })
+      .where(eq(eventoPagamentos.stripePaymentIntentId, paymentIntentId))
+      .returning({ id: eventoPagamentos.id });
+    return linhas.length > 0;
   }
 
   async reverterUsoPorPagamento(paymentIntentId: string, motivo: string, expectedOrderId?: string): Promise<boolean> {

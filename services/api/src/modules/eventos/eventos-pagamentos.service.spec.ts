@@ -209,6 +209,40 @@ describe("EventosPagamentosService", () => {
   });
 });
 
+describe("registrarEstorno", () => {
+  function criar(rows: any[]) {
+    const chamadas: { set?: any; where?: any } = {};
+    const db = {
+      update: () => ({
+        set: (valores: any) => {
+          chamadas.set = valores;
+          return {
+            where: (condicao: any) => {
+              chamadas.where = condicao;
+              return { returning: async () => rows };
+            },
+          };
+        },
+      }),
+    };
+    return { service: new EventosPagamentosService({ db } as any), chamadas };
+  }
+
+  it("grava o total estornado sem deixar o valor diminuir", async () => {
+    const { service, chamadas } = criar([{ id: "pag-1" }]);
+    await expect(service.registrarEstorno("pi_1", 1000)).resolves.toBe(true);
+    expect(chamadas.where).toEqual(eq(eventoPagamentos.stripePaymentIntentId, "pi_1"));
+    expect(chamadas.set.estornadoCents.name).toBe("sql");
+    expect(JSON.stringify(chamadas.set.estornadoCents.args)).toContain("GREATEST");
+    expect(chamadas.set.estornadoCents.args).toContain(1000);
+  });
+
+  it("devolve false quando o pagamento não é de evento", async () => {
+    const { service } = criar([]);
+    await expect(service.registrarEstorno("pi_loja", 1000)).resolves.toBe(false);
+  });
+});
+
 describe("EventosExpirationJob", () => {
   it("libera a reserva uma vez e a segunda execução não altera nada", async () => {
     const db = new FakeEventosDb();

@@ -481,6 +481,13 @@ export class PaymentsWebhookController {
         ? charge.payment_intent
         : charge.payment_intent?.id;
 
+    if (paymentIntentId) {
+      await this.eventosPagamentosService?.registrarEstorno?.(
+        paymentIntentId,
+        charge.amount_refunded,
+      );
+    }
+
     if (paymentIntentId && this.eventosPagamentosService?.reverterUsoPorPagamento) {
       const handled = await this.eventosPagamentosService.reverterUsoPorPagamento(
         paymentIntentId,
