@@ -1,22 +1,11 @@
 import type { CorrigirContatoPedidoInput } from "@essencia/shared/schemas";
 import type { PedidoAdminResumo, PedidoComIngressos } from "@essencia/shared/types";
-import { respostaApi } from "../conferencia/api-mapas";
+import { buscarApi as buscar } from "../buscar-api";
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
 function baseEvento(eventId: string): string {
   return `/eventos-admin/api/eventos/admin/${eventId}`;
-}
-
-async function buscar<T>(url: string, init?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, { credentials: "include", ...init });
-  } catch (erro) {
-    if (erro instanceof TypeError) throw new Error("Não foi possível falar com o servidor. Tente de novo.");
-    throw erro;
-  }
-  return respostaApi<T>(response, "Não foi possível concluir a operação. Tente de novo.");
 }
 
 export function listarPedidos(eventId: string): Promise<PedidoAdminResumo[]> {
