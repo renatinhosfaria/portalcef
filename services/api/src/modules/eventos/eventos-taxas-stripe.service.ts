@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common";
 import { and, desc, eq, eventoPagamentos, isNotNull, isNull, lt, or, sql, type Database } from "@essencia/db";
 import { DatabaseService } from "../../common/database/database.service";
 import { PaymentsService, type FinanceiroCobrancaStripe } from "../payments/payments.service";
@@ -21,6 +21,8 @@ export interface ResumoSincronizacaoTaxas {
 
 @Injectable()
 export class EventosTaxasStripeService {
+  private readonly logger = new Logger(EventosTaxasStripeService.name);
+
   constructor(
     private readonly database: DatabaseService,
     @Inject(forwardRef(() => PaymentsService)) private readonly payments: PaymentsService,
@@ -66,10 +68,13 @@ export class EventosTaxasStripeService {
   }
 
   async gravarFalha(pagamentoId: string, motivo: string, agora: Date): Promise<void> {
+    const motivoGravado = motivo.slice(0, LIMITE_MOTIVO_ERRO);
     await this.db
       .update(eventoPagamentos)
-      .set({ taxaTentativaEm: agora, taxaErro: motivo.slice(0, LIMITE_MOTIVO_ERRO) })
+      .set({ taxaTentativaEm: agora, taxaErro: motivoGravado })
       .where(eq(eventoPagamentos.id, pagamentoId));
+    // Sem este aviso, um pagamento que falha sempre ficaria com o líquido provisório sem deixar rastro.
+    this.logger.warn(`Falha ao sincronizar a taxa do pagamento ${pagamentoId}: ${motivoGravado}`);
   }
 
   async sincronizar(agora = new Date()): Promise<ResumoSincronizacaoTaxas> {

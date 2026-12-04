@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { desc, eventoPagamentos, lt } from "@essencia/db";
 import { DatabaseService } from "../../common/database/database.service";
@@ -115,6 +116,17 @@ describe("EventosTaxasStripeService", () => {
       const { db, chamadas } = dbFalso();
       await criarServico({}, db).gravarFalha("pag-1", "x".repeat(600), agora);
       expect(chamadas.set[0]).toEqual({ taxaTentativaEm: agora, taxaErro: "x".repeat(500) });
+    });
+
+    it("gravarFalha avisa no log o id do pagamento e o motivo gravado", async () => {
+      const aviso = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      const { db } = dbFalso();
+      await criarServico({}, db).gravarFalha("pag-9", "Moeda inesperada: usd", agora);
+      expect(aviso).toHaveBeenCalledTimes(1);
+      const mensagem = String(aviso.mock.calls[0][0]);
+      expect(mensagem).toContain("pag-9");
+      expect(mensagem).toContain("Moeda inesperada: usd");
+      aviso.mockRestore();
     });
   });
 
