@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { closeDb, eq, eventoCupons, eventoIngressos, eventoInventarioAssentos, eventoItensPedido, eventoMapaAssentos, eventoMapas, eventoPagamentos, eventoParticipantes, eventoPedidos, eventoSessoes, eventoTiposIngresso, eventos, getDb, schools } from '@essencia/db';
+import { closeDb, eq, eventoCupons, eventoIngressos, eventoInventarioAssentos, eventoItensPedido, eventoMapaAssentos, eventoMapas, eventoPagamentos, eventoParticipantes, eventoPedidos, eventoSessoes, eventoTiposIngresso, eventos, getDb, schools, sql } from '@essencia/db';
 import { EventosPagamentosService } from '../src/modules/eventos/eventos-pagamentos.service';
 import { EventosRelatoriosService } from '../src/modules/eventos/eventos-relatorios.service';
 import { EventosTaxasStripeService } from '../src/modules/eventos/eventos-taxas-stripe.service';
@@ -122,6 +122,35 @@ describe('Relatórios do evento com PostgreSQL real', () => {
       { forma: 'SEM_COBRANCA', pedidos: 1, receitaCents: 0, taxasCents: 0, estornosCents: 0, liquidoCents: 0 },
     ]);
     expect(financeiro.avisos).toEqual({ taxaEmApuracao: { pagamentos: 1, receitaCents: 7200 }, estornadosComIngressosValidos: [{ orderNumber: 'P6', sessionStartsAt: '2026-12-07T22:00:00.000Z', estornadoCents: 4500 }] });
+  });
+
+  it('carregarDados lê numa transação só de leitura e não vê o que outro commit grava depois da primeira consulta', async () => {
+    const base = await criarEvento('Espetáculo de leitura', 2);
+    await base.tipo('Inteira', 4500);
+    let transacoes = 0;
+    let isolamento = '';
+    let somenteLeitura = '';
+    const bancoComIntruso = {
+      db: {
+        transaction: (callback: (tx: any) => Promise<unknown>, config: any) => {
+          transacoes += 1;
+          return db.transaction(async (tx) => {
+            // A foto da transação nasce na primeira consulta; só então outro commit grava um tipo novo.
+            await tx.execute(sql`SELECT 1`);
+            await db.insert(eventoTiposIngresso).values({ eventId: base.evento.id, name: 'Chegou depois', priceCents: 1000 });
+            const resultado = await callback(tx);
+            isolamento = String((await tx.execute(sql`SELECT current_setting('transaction_isolation') AS valor`))[0].valor);
+            somenteLeitura = String((await tx.execute(sql`SELECT current_setting('transaction_read_only') AS valor`))[0].valor);
+            return resultado;
+          }, config);
+        },
+      },
+    } as any;
+    const dados = await new EventosRelatoriosService(bancoComIntruso).carregarDados({ id: base.evento.id, titulo: 'Espetáculo de leitura' });
+    expect(transacoes).toBe(1);
+    expect(isolamento).toBe('repeatable read');
+    expect(somenteLeitura).toBe('on');
+    expect(dados.tiposIngresso.map((t: any) => t.nome)).toEqual(['Inteira']);
   });
 
   it('seleciona só pagamentos aprovados sem taxa, respeitando a espera depois de um erro', async () => {

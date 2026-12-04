@@ -79,6 +79,19 @@ describe("EventosRelatoriosService", () => {
     expect(montarRelatorioFinanceiro).toHaveBeenCalledWith(dados, expect.any(Date));
   });
 
+  it("carregarDados lê tudo numa transação só de leitura com foto única", async () => {
+    const consulta: any = { from: () => consulta, innerJoin: () => consulta, where: () => consulta, groupBy: () => consulta, then: (resolver: (v: unknown[]) => unknown) => resolver([]) };
+    const tx = { select: jest.fn(() => consulta) };
+    const fora = jest.fn(() => { throw new Error("consulta fora da transação"); });
+    const transaction = jest.fn(async (callback: (t: unknown) => Promise<unknown>, _config: unknown) => callback(tx));
+    const service = new EventosRelatoriosService({ db: { select: fora, transaction } } as any);
+    await service.carregarDados({ id: "event-1", titulo: "Espetáculo" });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction.mock.calls[0][1]).toEqual({ isolationLevel: "repeatable read", accessMode: "read only" });
+    expect(tx.select).toHaveBeenCalledTimes(8);
+    expect(fora).not.toHaveBeenCalled();
+  });
+
   it("resolve serviço e controller pela injeção de dependências", async () => {
     const modulo = await Test.createTestingModule({
       controllers: [EventosRelatoriosController],
