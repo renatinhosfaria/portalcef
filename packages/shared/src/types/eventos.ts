@@ -148,3 +148,76 @@ export interface ConflitoAssentoCortesia {
 export interface MapaAdminSessao extends PublicMap { inventarioPorAssento: Record<string, string>; }
 
 export type { TipoPrecoCupom, CupomPreco, CupomAdmin, CupomAplicado } from "../eventos/cupons";
+
+export interface CabecalhoRelatorioEvento {
+  eventId: string;
+  titulo: string;
+  geradoEm: string; // ISO 8601
+}
+
+export interface RelatorioVendasEvento extends CabecalhoRelatorioEvento {
+  resumo: {
+    pedidosPagos: number;
+    ingressosVendidos: number;
+    cortesias: number;
+    lugaresAVenda: number;
+    lugaresLivres: number;
+    ocupacao: number; // 0 a 1
+  };
+  sessoes: Array<{
+    sessionId: string;
+    startsAt: string;
+    lugaresAVenda: number;
+    vendidos: number;
+    cortesias: number;
+    bloqueados: number;
+    emReserva: number;
+    livres: number;
+    ocupacao: number;
+  }>;
+  tiposIngresso: Array<{
+    ticketTypeId: string;
+    nome: string;
+    lugaresPorPacote: number;
+    ingressos: number;
+    pacotes: number | null;
+    valorPagoCents: number;
+  }>;
+  cupons: Array<{
+    cupomId: string;
+    codigo: string;
+    nome: string | null;
+    pedidos: number;
+    ingressos: number;
+    descontoCents: number;
+  }>;
+  descontoQuantidadeAntigo: { pedidos: number; descontoCents: number } | null;
+}
+
+export type FormaPagamentoRelatorio = "PIX" | "CARTAO" | "SEM_COBRANCA" | "SEM_PAGAMENTO_REGISTRADO";
+
+export interface ValoresFinanceirosRelatorio {
+  receitaCents: number;
+  taxasCents: number;
+  estornosCents: number;
+  liquidoCents: number;
+}
+
+export interface RelatorioFinanceiroEvento extends CabecalhoRelatorioEvento {
+  resumo: ValoresFinanceirosRelatorio & {
+    valorTabelaCents: number;
+    descontoQuantidadeCents: number;
+    descontoCuponsCents: number;
+    liquidoProvisorio: boolean;
+  };
+  formasPagamento: Array<ValoresFinanceirosRelatorio & { forma: FormaPagamentoRelatorio; pedidos: number }>;
+  sessoes: Array<ValoresFinanceirosRelatorio & { sessionId: string; startsAt: string }>;
+  avisos: {
+    taxaEmApuracao: { pagamentos: number; receitaCents: number } | null;
+    estornadosComIngressosValidos: Array<{
+      orderNumber: string;
+      sessionStartsAt: string;
+      estornadoCents: number;
+    }>;
+  };
+}
