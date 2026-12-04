@@ -31,4 +31,16 @@ describe("DocumentoRelatorio (biblioteca real)", () => {
     };
     expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visao} />))).toBe("%PDF-");
   });
+
+  it("não deixa o emoji chegar ao documento, nem ao título do arquivo", () => {
+    const base = visaoVendas(exemploVendas);
+    const visao = { ...base, evento: "Natal ✨ 2026", avisos: ["Atenção 🎄 revisar"], cartoes: [{ rotulo: "Total 💰", valor: "R$ 1,00" }] };
+    const arvore = DocumentoRelatorio({ visao });
+    const texto = JSON.stringify(arvore);
+    expect(texto).not.toMatch(/[✨🎄💰]/u);
+    expect(texto).toContain("Natal 2026");
+    expect(texto).toContain("Atenção revisar");
+    expect(arvore.props.title).toBe("Relatório de vendas - Natal 2026");
+    expect(visao.evento).toBe("Natal ✨ 2026");
+  });
 });

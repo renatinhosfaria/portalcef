@@ -1,4 +1,5 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { paraWinAnsi } from "./para-winansi";
 import type { BlocoRelatorio, VisaoRelatorio } from "./visao-relatorio";
 
 const estilos = StyleSheet.create({
@@ -49,7 +50,28 @@ function Bloco({ bloco }: { bloco: BlocoRelatorio }) {
   );
 }
 
-export function DocumentoRelatorio({ visao }: { visao: VisaoRelatorio }) {
+/** Passa todo texto da visão por paraWinAnsi; a visão em si (que também alimenta a tela) fica intacta. */
+function visaoParaPdf(visao: VisaoRelatorio): VisaoRelatorio {
+  const limpar = (textos: string[]) => textos.map(paraWinAnsi);
+  return {
+    ...visao,
+    evento: paraWinAnsi(visao.evento),
+    titulo: paraWinAnsi(visao.titulo),
+    geradoEm: paraWinAnsi(visao.geradoEm),
+    cartoes: visao.cartoes.map((c) => ({ rotulo: paraWinAnsi(c.rotulo), valor: paraWinAnsi(c.valor), ...(c.detalhe ? { detalhe: paraWinAnsi(c.detalhe) } : {}) })),
+    avisos: limpar(visao.avisos),
+    blocos: visao.blocos.map((b) => ({
+      titulo: paraWinAnsi(b.titulo),
+      colunas: limpar(b.colunas),
+      linhas: b.linhas.map(limpar),
+      ...(b.total ? { total: limpar(b.total) } : {}),
+      vazio: paraWinAnsi(b.vazio),
+    })),
+  };
+}
+
+export function DocumentoRelatorio({ visao: visaoOriginal }: { visao: VisaoRelatorio }) {
+  const visao = visaoParaPdf(visaoOriginal);
   return (
     <Document title={`${visao.titulo} - ${visao.evento}`}>
       <Page size="A4" style={estilos.pagina}>
