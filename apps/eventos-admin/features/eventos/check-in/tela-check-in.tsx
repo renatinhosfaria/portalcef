@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { normalizarNumeroIngresso } from "@essencia/shared/eventos/ingresso";
 import type { CartaoCheckin, ContagemCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, SessaoCheckin } from "@essencia/shared/types";
@@ -28,6 +29,17 @@ const MSG_NUMERO_INVALIDO = "Número inválido: são 8 letras e números";
 
 type CartaoAberto = { cartao: CartaoCheckin; codigo: string | null };
 
+const semAssinatura = () => () => undefined;
+
+/** Falso no servidor e durante a hidratação; verdadeiro no navegador depois disso. */
+function useNoNavegador(): boolean {
+  return useSyncExternalStore(
+    semAssinatura,
+    () => true,
+    () => false,
+  );
+}
+
 export function TelaCheckIn({ eventId }: { eventId: string }) {
   const [sessoes, setSessoes] = useState<SessaoCheckin[] | null>(null);
   const [sessaoId, setSessaoId] = useState<string | null>(null);
@@ -41,6 +53,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   const [erroCartao, setErroCartao] = useState<string | null>(null);
   const [erroNumero, setErroNumero] = useState<string | null>(null);
   const [numero, setNumero] = useState("");
+  const noNavegador = useNoNavegador();
 
   const filtroRef = useRef(criarFiltroLeitura());
   const abertoRef = useRef<CartaoAberto | null>(null);
@@ -323,29 +336,38 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
 
         <LeitorQr pausado={!!aberto || enviando || consultando || sucesso} aoLer={aoLer} />
 
-        {consultando && (
-          <p role="status" className="text-base font-semibold text-slate-900">
-            Consultando…
-          </p>
+        {/* Folha fixa embaixo: o cartão fica ao alcance do polegar sem rolar, e o vídeo continua montado atrás. */}
+        {(aberto || consultando) && (
+          <div
+            data-testid="folha-cartao"
+            className="fixed inset-x-0 bottom-0 z-10 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-slate-300 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.18)]"
+          >
+            <div className="mx-auto max-w-lg space-y-3 p-4">
+              {consultando && (
+                <p role="status" className="text-base font-semibold text-slate-900">
+                  Consultando…
+                </p>
+              )}
+              {aberto &&
+                (sucesso ? (
+                  <p role="status" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-2xl font-bold text-emerald-900">
+                    Entrada registrada
+                  </p>
+                ) : (
+                  <CartaoCheckIn
+                    cartao={aberto.cartao}
+                    enviando={enviando}
+                    erro={erroCartao}
+                    aoConfirmar={() => void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }))}
+                    aoLiberarReentrada={(motivo) =>
+                      void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }))
+                    }
+                    aoFechar={fecharPeloBotao}
+                  />
+                ))}
+            </div>
+          </div>
         )}
-
-        {aberto &&
-          (sucesso ? (
-            <p role="status" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-2xl font-bold text-emerald-900">
-              Entrada registrada
-            </p>
-          ) : (
-            <CartaoCheckIn
-              cartao={aberto.cartao}
-              enviando={enviando}
-              erro={erroCartao}
-              aoConfirmar={() => void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }))}
-              aoLiberarReentrada={(motivo) =>
-                void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }))
-              }
-              aoFechar={fecharPeloBotao}
-            />
-          ))}
 
         <form onSubmit={enviarNumero} className="space-y-2">
           {erroNumero && (
@@ -383,8 +405,8 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     );
   }
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+  const camada = (
+    <div data-testid="camada-check-in" className="fixed inset-0 z-50 overflow-y-auto bg-white">
       <div className="mx-auto max-w-lg space-y-4 p-4">
         <Link href={`/eventos/${eventId}`} className="inline-flex min-h-12 items-center text-base font-semibold text-blue-800 underline">
           Sair
@@ -393,4 +415,9 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
       </div>
     </div>
   );
+
+  // O <main> do Shell (relative z-10) cria um contexto de empilhamento, e a barra lateral (fixed z-20)
+  // ficaria por cima da camada em telas a partir de 640 px. No body, a camada cobre tudo. No servidor e
+  // na hidratação ela fica no lugar, para o HTML bater com o do servidor.
+  return noNavegador ? createPortal(camada, document.body) : camada;
 }

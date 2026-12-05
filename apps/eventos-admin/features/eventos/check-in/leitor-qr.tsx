@@ -130,9 +130,10 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
     };
   }, [desligar]);
 
+  // Prévia quadrada com no máximo 40% da altura da tela: o topo e o campo de número continuam à vista.
   return (
     <div className="space-y-3">
-      <video ref={videoRef} playsInline muted className={ligada ? "aspect-square w-full rounded-lg bg-black object-cover" : "hidden"} />
+      <video ref={videoRef} playsInline muted className={ligada ? "mx-auto block aspect-square max-h-[40vh] w-full max-w-[40vh] rounded-lg bg-black object-cover" : "hidden"} />
       {!ligada && (
         <button
           type="button"

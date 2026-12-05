@@ -119,6 +119,16 @@ describe("LeitorQr", () => {
     expect(getUserMedia).toHaveBeenCalledTimes(1);
   });
 
+  it("a prévia da câmera tem altura máxima e recorte quadrado", async () => {
+    const { container } = render(<LeitorQr pausado={false} aoLer={vi.fn()} />);
+    await ligar();
+    const video = container.querySelector("video")!;
+    expect(video.className).toContain("aspect-square");
+    expect(video.className).toContain("max-h-[40vh]");
+    expect(video.className).toContain("max-w-[40vh]");
+    expect(video.className).toContain("object-cover");
+  });
+
   it("desliga a câmera e avisa quando o detector falha", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     detectar.mockRejectedValue(new Error("wasm 404"));

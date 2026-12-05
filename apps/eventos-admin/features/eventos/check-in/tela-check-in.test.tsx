@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import type { CartaoCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, SessaoCheckin } from "@essencia/shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApiMapa } from "../conferencia/api-mapas";
@@ -440,5 +442,83 @@ describe("TelaCheckIn - prazo e operações abandonadas", () => {
     expect(botao.disabled).toBe(true);
     fireEvent.click(botao);
     expect(mocks.confirmarEntrada).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TelaCheckIn - layout no celular", () => {
+  it("sem cartão não há folha; com o cartão aberto ele fica na folha fixa embaixo e o leitor continua montado", async () => {
+    await montar();
+    const leitor = screen.getByTestId("leitor");
+    expect(screen.queryByTestId("folha-cartao")).toBeNull();
+
+    await lerQr("QR-1");
+
+    const folha = screen.getByTestId("folha-cartao");
+    expect(folha.className).toContain("fixed");
+    expect(folha.className).toContain("inset-x-0");
+    expect(folha.className).toContain("bottom-0");
+    expect(folha.className).toContain("max-h-[85vh]");
+    expect(folha.className).toContain("overflow-y-auto");
+    expect(folha.contains(screen.getByText("Ingresso válido"))).toBe(true);
+    expect(folha.contains(screen.getByRole("button", { name: "Confirmar entrada" }))).toBe(true);
+    expect(screen.getByTestId("leitor")).toBe(leitor);
+  });
+
+  it("Entrada registrada aparece na folha fixa, com o leitor montado", async () => {
+    await montar();
+    const leitor = screen.getByTestId("leitor");
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockResolvedValue(respostaA);
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId("folha-cartao").contains(screen.getByText("Entrada registrada"))).toBe(true);
+    expect(screen.getByTestId("leitor")).toBe(leitor);
+  });
+
+  it("Consultando… aparece na folha fixa", async () => {
+    mocks.consultarIngresso.mockReturnValue(new Promise<CartaoCheckin>(() => {}));
+    await montar();
+    await lerQr("QR-1");
+    expect(screen.getByTestId("folha-cartao").contains(screen.getByRole("status"))).toBe(true);
+  });
+
+  it("a camada do check-in é desenhada direto no body, fora do Shell", async () => {
+    mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
+    const { container } = render(<TelaCheckIn eventId="e1" />);
+    await act(async () => {});
+    const camada = screen.getByTestId("camada-check-in");
+    expect(camada.parentElement).toBe(document.body);
+    expect(container.contains(camada)).toBe(false);
+    expect(camada.className).toContain("fixed");
+    expect(camada.className).toContain("z-50");
+  });
+
+  it("renderiza no servidor e hidrata sem erro antes de passar a camada para o body", async () => {
+    mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
+    const erroConsole = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const html = renderToString(<TelaCheckIn eventId="e1" />);
+    expect(html).toContain('data-testid="camada-check-in"');
+    expect(html).toContain("Carregando…");
+
+    const raiz = document.createElement("div");
+    raiz.innerHTML = html;
+    document.body.appendChild(raiz);
+    let root!: ReturnType<typeof hydrateRoot>;
+    try {
+      await act(async () => {
+        root = hydrateRoot(raiz, <TelaCheckIn eventId="e1" />);
+      });
+      expect(erroConsole).not.toHaveBeenCalled();
+      expect(screen.getByTestId("camada-check-in").parentElement).toBe(document.body);
+      expect(raiz.childElementCount).toBe(0);
+      expect(screen.getByText(/Entraram 1 de 3/)).toBeTruthy();
+    } finally {
+      act(() => root.unmount());
+      raiz.remove();
+      erroConsole.mockRestore();
+    }
   });
 });
