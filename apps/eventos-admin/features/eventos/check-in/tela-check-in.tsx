@@ -1,0 +1,327 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { normalizarNumeroIngresso } from "@essencia/shared/eventos/ingresso";
+import type { CartaoCheckin, ContagemCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, SessaoCheckin } from "@essencia/shared/types";
+import {
+  classificarErroCheckin,
+  confirmarEntrada,
+  consultarIngresso,
+  desfazerEntrada,
+  liberarReentrada,
+  listarMinhasEntradas,
+  listarSessoesCheckin,
+} from "./api-check-in";
+import { tocarBipe } from "./bipe";
+import { CartaoCheckIn } from "./cartao-check-in";
+import { criarFiltroLeitura } from "./filtro-leitura";
+import { LeitorQr } from "./leitor-qr";
+import { SeletorSessao } from "./seletor-sessao";
+import { escolherSessaoInicial, formatarSessaoCurta } from "./sessoes-check-in";
+import { UltimasEntradas } from "./ultimas-entradas";
+
+const DURACAO_SUCESSO_MS = 1500;
+const MSG_SEM_ACESSO = "Você não tem acesso ao check-in deste evento.";
+const MSG_NUMERO_INVALIDO = "Número inválido: são 8 letras e números";
+
+type CartaoAberto = { cartao: CartaoCheckin; codigo: string | null };
+
+export function TelaCheckIn({ eventId }: { eventId: string }) {
+  const [sessoes, setSessoes] = useState<SessaoCheckin[] | null>(null);
+  const [sessaoId, setSessaoId] = useState<string | null>(null);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
+  const [semAcesso, setSemAcesso] = useState(false);
+  const [entradas, setEntradas] = useState<EntradaCheckinResumo[]>([]);
+  const [aberto, setAberto] = useState<CartaoAberto | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [consultando, setConsultando] = useState(false);
+  const [sucesso, setSucesso] = useState(false);
+  const [erroCartao, setErroCartao] = useState<string | null>(null);
+  const [erroNumero, setErroNumero] = useState<string | null>(null);
+  const [numero, setNumero] = useState("");
+
+  const filtroRef = useRef(criarFiltroLeitura());
+  const abertoRef = useRef<CartaoAberto | null>(null);
+  const ocupadoRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const montadoRef = useRef(true);
+
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => {
+      montadoRef.current = false;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function abrirCartao(novo: CartaoAberto | null) {
+    abertoRef.current = novo;
+    setAberto(novo);
+  }
+
+  const carregarSessoes = useCallback(
+    async (escolher: boolean) => {
+      setErroCarga(null);
+      try {
+        const resposta = await listarSessoesCheckin(eventId);
+        if (!montadoRef.current) return;
+        setSessoes(resposta.sessoes);
+        if (escolher) setSessaoId(escolherSessaoInicial(resposta.sessoes, new Date()));
+      } catch (erro) {
+        if (!montadoRef.current) return;
+        const classe = classificarErroCheckin(erro);
+        if (classe.tipo === "LOGIN") window.location.reload();
+        else if (classe.tipo === "SEM_ACESSO") setSemAcesso(true);
+        else setErroCarga(classe.tipo === "MENSAGEM" ? classe.mensagem : "Não foi possível carregar as sessões.");
+      }
+    },
+    [eventId],
+  );
+
+  useEffect(() => {
+    void carregarSessoes(true);
+  }, [carregarSessoes]);
+
+  const recarregarEntradas = useCallback(
+    async (sessao: string) => {
+      try {
+        const lista = await listarMinhasEntradas(eventId, sessao);
+        if (montadoRef.current) setEntradas(lista);
+      } catch (erro) {
+        if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
+      }
+    },
+    [eventId],
+  );
+
+  useEffect(() => {
+    setEntradas([]);
+    if (sessaoId) void recarregarEntradas(sessaoId);
+  }, [sessaoId, recarregarEntradas]);
+
+  function atualizarContagem(sessao: string, contagem: ContagemCheckin) {
+    setSessoes((atuais) => atuais?.map((s) => (s.id === sessao ? { ...s, ...contagem } : s)) ?? atuais);
+  }
+
+  function voltarAoSeletor() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    abrirCartao(null);
+    setSucesso(false);
+    setErroCartao(null);
+    setErroNumero(null);
+    setSessaoId(null);
+    void carregarSessoes(false);
+  }
+
+  /** Trata os erros que não dependem do contexto; devolve a mensagem quando ela deve aparecer na tela. */
+  function tratarErro(erro: unknown): string | null {
+    const classe = classificarErroCheckin(erro);
+    if (classe.tipo === "LOGIN") window.location.reload();
+    else if (classe.tipo === "SEM_ACESSO") setSemAcesso(true);
+    else if (classe.tipo === "SESSAO_INDISPONIVEL") voltarAoSeletor();
+    else if (classe.tipo === "MENSAGEM") return classe.mensagem;
+    return null;
+  }
+
+  async function consultar(sessao: string, entrada: { qr: string } | { numero: string }) {
+    ocupadoRef.current = true;
+    setConsultando(true);
+    try {
+      const cartao = await consultarIngresso(eventId, { sessaoId: sessao, ...entrada });
+      if (!montadoRef.current) return;
+      setErroNumero(null);
+      setErroCartao(null);
+      if ("numero" in entrada) setNumero("");
+      abrirCartao({ cartao, codigo: "qr" in entrada ? entrada.qr : null });
+      if (cartao.situacao !== "VALIDO") tocarBipe("erro");
+    } catch (erro) {
+      if (!montadoRef.current) return;
+      const mensagem = tratarErro(erro);
+      if (mensagem) {
+        if (abertoRef.current) setErroCartao(mensagem);
+        else setErroNumero(mensagem);
+      }
+    } finally {
+      ocupadoRef.current = false;
+      if (montadoRef.current) setConsultando(false);
+    }
+  }
+
+  function aoLer(codigo: string) {
+    if (!sessaoId || ocupadoRef.current || abertoRef.current) return;
+    if (!filtroRef.current.aceitar(codigo, Date.now())) return;
+    void consultar(sessaoId, { qr: codigo });
+  }
+
+  function enviarNumero(evento: React.FormEvent) {
+    evento.preventDefault();
+    if (!sessaoId || ocupadoRef.current) return;
+    const normalizado = normalizarNumeroIngresso(numero);
+    if (!normalizado) {
+      setErroNumero(MSG_NUMERO_INVALIDO);
+      return;
+    }
+    void consultar(sessaoId, { numero: normalizado });
+  }
+
+  function fecharCartao() {
+    const atual = abertoRef.current;
+    if (atual?.codigo) filtroRef.current.marcar(atual.codigo, Date.now());
+    abrirCartao(null);
+    setErroCartao(null);
+  }
+
+  async function enviar(chamar: (sessao: string, ingressoId: string) => Promise<RespostaEntradaCheckin>) {
+    const atual = abertoRef.current;
+    const ingressoId = atual?.cartao.ingresso?.id;
+    if (!sessaoId || !atual || !ingressoId || ocupadoRef.current) return;
+    ocupadoRef.current = true;
+    setEnviando(true);
+    setErroCartao(null);
+    try {
+      const resposta = await chamar(sessaoId, ingressoId);
+      if (!montadoRef.current) return;
+      tocarBipe("sucesso");
+      setSucesso(true);
+      atualizarContagem(sessaoId, resposta.contagem);
+      void recarregarEntradas(sessaoId);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setSucesso(false);
+        fecharCartao();
+      }, DURACAO_SUCESSO_MS);
+    } catch (erro) {
+      if (!montadoRef.current) return;
+      const classe = classificarErroCheckin(erro);
+      if (classe.tipo === "CONFLITO") {
+        abrirCartao({ cartao: classe.cartao, codigo: atual.codigo });
+        tocarBipe("erro");
+      } else {
+        const mensagem = tratarErro(erro);
+        if (mensagem) setErroCartao(mensagem);
+      }
+    } finally {
+      ocupadoRef.current = false;
+      if (montadoRef.current) setEnviando(false);
+    }
+  }
+
+  async function desfazer(entrada: EntradaCheckinResumo) {
+    if (!sessaoId) return;
+    try {
+      const { contagem } = await desfazerEntrada(eventId, entrada.id);
+      if (!montadoRef.current) return;
+      atualizarContagem(sessaoId, contagem);
+      await recarregarEntradas(sessaoId);
+    } catch (erro) {
+      const classe = classificarErroCheckin(erro);
+      if (classe.tipo === "SEM_ACESSO") throw new Error(MSG_SEM_ACESSO);
+      const mensagem = tratarErro(erro);
+      if (mensagem) throw new Error(mensagem);
+    }
+  }
+
+  const sessao = sessoes?.find((s) => s.id === sessaoId) ?? null;
+
+  function corpo() {
+    if (semAcesso) return <p className="text-base font-semibold text-red-800">{MSG_SEM_ACESSO}</p>;
+    if (erroCarga) {
+      return (
+        <div className="space-y-3">
+          <p role="alert" className="text-base font-semibold text-red-800">
+            {erroCarga}
+          </p>
+          <button
+            type="button"
+            onClick={() => void carregarSessoes(true)}
+            className="min-h-12 rounded-lg bg-slate-900 px-4 text-base font-semibold text-white"
+          >
+            Tentar de novo
+          </button>
+        </div>
+      );
+    }
+    if (!sessoes) return <p className="text-base text-slate-600">Carregando…</p>;
+    if (sessoes.length === 0) return <p className="text-base text-slate-900">Nenhuma sessão disponível para check-in.</p>;
+    if (!sessao) return <SeletorSessao sessoes={sessoes} aoEscolher={setSessaoId} />;
+
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-base font-semibold text-slate-900">
+            {`${formatarSessaoCurta(sessao.startsAt)} · Entraram ${sessao.entraram} de ${sessao.total}`}
+          </p>
+          <button type="button" onClick={voltarAoSeletor} className="min-h-12 px-3 text-base font-semibold text-blue-800 underline">
+            trocar
+          </button>
+        </div>
+
+        <LeitorQr pausado={!!aberto || enviando || consultando || sucesso} aoLer={aoLer} />
+
+        {aberto &&
+          (sucesso ? (
+            <p role="status" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-2xl font-bold text-emerald-900">
+              Entrada registrada
+            </p>
+          ) : (
+            <CartaoCheckIn
+              cartao={aberto.cartao}
+              enviando={enviando}
+              erro={erroCartao}
+              aoConfirmar={() => void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }))}
+              aoLiberarReentrada={(motivo) =>
+                void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }))
+              }
+              aoFechar={fecharCartao}
+            />
+          ))}
+
+        <form onSubmit={enviarNumero} className="space-y-2">
+          {erroNumero && (
+            <p role="alert" className="text-base font-semibold text-red-800">
+              {erroNumero}
+            </p>
+          )}
+          <label htmlFor="numero-ingresso" className="block text-sm font-medium text-slate-900">
+            Digitar número do ingresso
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="numero-ingresso"
+              type="text"
+              inputMode="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+              className="min-h-12 min-w-0 flex-1 rounded-lg border border-slate-400 bg-white px-3 font-mono text-base text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={consultando}
+              className="min-h-12 rounded-lg bg-slate-900 px-4 text-base font-semibold text-white disabled:opacity-50"
+            >
+              Buscar
+            </button>
+          </div>
+        </form>
+
+        <UltimasEntradas entradas={entradas} aoDesfazer={desfazer} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+      <div className="mx-auto max-w-lg space-y-4 p-4">
+        <Link href={`/eventos/${eventId}`} className="inline-flex min-h-12 items-center text-base font-semibold text-blue-800 underline">
+          Sair
+        </Link>
+        {corpo()}
+      </div>
+    </div>
+  );
+}

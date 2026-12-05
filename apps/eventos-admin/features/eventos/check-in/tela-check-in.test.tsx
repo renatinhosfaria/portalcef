@@ -1,0 +1,273 @@
+// @vitest-environment jsdom
+import React from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { CartaoCheckin, EntradaCheckinResumo, SessaoCheckin } from "@essencia/shared/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ErroApiMapa } from "../conferencia/api-mapas";
+import * as api from "./api-check-in";
+import { tocarBipe } from "./bipe";
+import { TelaCheckIn } from "./tela-check-in";
+
+vi.mock("./api-check-in", async () => {
+  const real = await vi.importActual<typeof import("./api-check-in")>("./api-check-in");
+  return {
+    classificarErroCheckin: real.classificarErroCheckin,
+    listarSessoesCheckin: vi.fn(),
+    consultarIngresso: vi.fn(),
+    confirmarEntrada: vi.fn(),
+    liberarReentrada: vi.fn(),
+    desfazerEntrada: vi.fn(),
+    listarMinhasEntradas: vi.fn(),
+  };
+});
+vi.mock("./bipe", () => ({ tocarBipe: vi.fn() }));
+vi.mock("./leitor-qr", () => ({
+  LeitorQr: ({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo: string) => void }) => (
+    <div data-testid="leitor" data-pausado={String(pausado)}>
+      <button type="button" onClick={() => aoLer(document.getElementById("codigo-falso")!.dataset.codigo!)}>
+        simular leitura
+      </button>
+    </div>
+  ),
+}));
+// O elemento que carrega o código lido pelo leitor falso.
+function definirCodigo(codigo: string) {
+  let el = document.getElementById("codigo-falso");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "codigo-falso";
+    document.body.appendChild(el);
+  }
+  el.dataset.codigo = codigo;
+}
+
+const sessao = (id: string, startsAt: string, endsAt: string, entraram = 1, total = 3): SessaoCheckin => ({
+  id,
+  startsAt,
+  endsAt,
+  status: "PUBLICADA",
+  entraram,
+  total,
+});
+
+const ingresso = {
+  id: "i1",
+  numero: "K7Q482MX",
+  participantName: "Maria Souza",
+  studentName: "Ana Souza",
+  rowLabel: "B",
+  seatNumber: "12",
+  ticketTypeName: "Inteira",
+  orderNumber: "PED-0042",
+};
+const cartaoValido: CartaoCheckin = { situacao: "VALIDO", ingresso };
+const entrada: EntradaCheckinResumo = {
+  id: "c1",
+  tipo: "VALIDO",
+  em: "2026-12-06T22:12:00Z",
+  numero: "K7Q482MX",
+  participantName: "Beatriz Souza",
+  rowLabel: "B",
+  seatNumber: "12",
+};
+
+const UMA_SESSAO = [sessao("s1", "2026-12-06T22:00:00Z", "2026-12-07T01:00:00Z")];
+const mocks = vi.mocked(api);
+
+async function montar(sessoes: SessaoCheckin[] = UMA_SESSAO) {
+  mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes });
+  render(<TelaCheckIn eventId="e1" />);
+  await act(async () => {});
+}
+
+async function lerQr(codigo: string) {
+  definirCodigo(codigo);
+  fireEvent.click(screen.getByRole("button", { name: "simular leitura" }));
+  await act(async () => {});
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.listarMinhasEntradas.mockResolvedValue([]);
+  mocks.consultarIngresso.mockResolvedValue(cartaoValido);
+});
+
+afterEach(() => {
+  cleanup();
+  document.getElementById("codigo-falso")?.remove();
+  vi.useRealTimers();
+});
+
+describe("TelaCheckIn", () => {
+  it("com uma sessão abre direto nela", async () => {
+    await montar();
+    expect(screen.getByText(/Entraram 1 de 3/)).toBeTruthy();
+    expect(mocks.listarMinhasEntradas).toHaveBeenCalledWith("e1", "s1");
+  });
+
+  it("sem sessões mostra o aviso e o Sair", async () => {
+    await montar([]);
+    expect(screen.getByText("Nenhuma sessão disponível para check-in.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sair" }).getAttribute("href")).toContain("/eventos/e1");
+  });
+
+  it("com duas sessões em outro dia mostra o seletor e a escolha abre o topo da sessão", async () => {
+    await montar([
+      sessao("s1", "2030-01-05T22:00:00Z", "2030-01-06T01:00:00Z", 0, 10),
+      sessao("s2", "2030-01-06T19:00:00Z", "2030-01-06T22:00:00Z", 4, 20),
+    ]);
+    expect(screen.queryByTestId("leitor")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Domingo 06\/01/ }));
+    await act(async () => {});
+    expect(screen.getByText(/Entraram 4 de 20/)).toBeTruthy();
+    expect(screen.getByTestId("leitor")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "trocar" }));
+    expect(screen.queryByTestId("leitor")).toBeNull();
+  });
+
+  it("a leitura consulta pelo QR e mostra o cartão", async () => {
+    await montar();
+    await lerQr("QR-1");
+    expect(mocks.consultarIngresso).toHaveBeenCalledWith("e1", { sessaoId: "s1", qr: "QR-1" });
+    expect(screen.getByText("Ingresso válido")).toBeTruthy();
+    expect(screen.getByTestId("leitor").dataset.pausado).toBe("true");
+  });
+
+  it("confirmar registra a entrada, atualiza o contador e toca o bipe", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockResolvedValue({ checkinId: "c1", cartao: cartaoValido, contagem: { entraram: 2, total: 3 } });
+    mocks.listarMinhasEntradas.mockResolvedValue([entrada]);
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.confirmarEntrada).toHaveBeenCalledOnce();
+    expect(mocks.confirmarEntrada).toHaveBeenCalledWith("e1", { sessaoId: "s1", ingressoId: "i1" });
+    expect(tocarBipe).toHaveBeenCalledWith("sucesso");
+    expect(screen.getByText("Entrada registrada")).toBeTruthy();
+    expect(screen.getByText(/Entraram 2 de 3/)).toBeTruthy();
+    expect(screen.getByText("Beatriz Souza")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(screen.queryByText("Entrada registrada")).toBeNull();
+    expect(screen.getByTestId("leitor").dataset.pausado).toBe("false");
+  });
+
+  it("toque duplo em Confirmar gera uma chamada só", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockReturnValue(new Promise(() => {}));
+    const botao = screen.getByRole("button", { name: "Confirmar entrada" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    expect(mocks.confirmarEntrada).toHaveBeenCalledOnce();
+  });
+
+  it("o mesmo QR logo depois de confirmar não consulta de novo; outro código sim", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockResolvedValue({ checkinId: "c1", cartao: cartaoValido, contagem: { entraram: 2, total: 3 } });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
+    });
+    mocks.consultarIngresso.mockClear();
+    await lerQr("QR-1");
+    expect(mocks.consultarIngresso).not.toHaveBeenCalled();
+    await lerQr("QR-2");
+    expect(mocks.consultarIngresso).toHaveBeenCalledOnce();
+  });
+
+  it("conflito troca o cartão e toca o bipe de erro", async () => {
+    await montar();
+    await lerQr("QR-1");
+    const usado: CartaoCheckin = {
+      situacao: "JA_UTILIZADO",
+      ingresso,
+      ultimaEntrada: { em: "2026-12-06T22:12:00Z", porNome: "Renata", tipo: "VALIDO" },
+    };
+    const erro = new ErroApiMapa("A situação mudou");
+    erro.code = "CHECKIN_SITUACAO_MUDOU";
+    erro.details = { cartao: usado };
+    mocks.confirmarEntrada.mockRejectedValue(erro);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+    expect(screen.getByText("Já utilizado")).toBeTruthy();
+    expect(tocarBipe).toHaveBeenCalledWith("erro");
+  });
+
+  it("erro de rede mantém o cartão aberto com a mensagem", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockRejectedValue(new TypeError("falhou"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+    expect(screen.getByText("Sem conexão. Tente de novo.")).toBeTruthy();
+    expect(screen.getByText("Ingresso válido")).toBeTruthy();
+  });
+
+  it("cartão que não é válido toca o bipe de erro ao abrir", async () => {
+    mocks.consultarIngresso.mockResolvedValue({ situacao: "CANCELADO", ingresso });
+    await montar();
+    await lerQr("QR-1");
+    expect(tocarBipe).toHaveBeenCalledWith("erro");
+  });
+
+  it("o número digitado é normalizado antes de consultar", async () => {
+    await montar();
+    fireEvent.change(screen.getByLabelText("Digitar número do ingresso"), { target: { value: "k7q4-82mx" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await act(async () => {});
+    expect(mocks.consultarIngresso).toHaveBeenCalledWith("e1", { sessaoId: "s1", numero: "K7Q482MX" });
+  });
+
+  it("número inválido avisa e não chama a API", async () => {
+    await montar();
+    fireEvent.change(screen.getByLabelText("Digitar número do ingresso"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await act(async () => {});
+    expect(screen.getByText("Número inválido: são 8 letras e números")).toBeTruthy();
+    expect(mocks.consultarIngresso).not.toHaveBeenCalled();
+  });
+
+  it("falha ao carregar sessões oferece tentar de novo", async () => {
+    mocks.listarSessoesCheckin.mockRejectedValueOnce(new TypeError("x"));
+    render(<TelaCheckIn eventId="e1" />);
+    await act(async () => {});
+    expect(screen.getByText("Sem conexão. Tente de novo.")).toBeTruthy();
+    mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await act(async () => {});
+    expect(screen.getByText(/Entraram 1 de 3/)).toBeTruthy();
+  });
+
+  it("desfazer pede confirmação, chama a API e recarrega a lista", async () => {
+    mocks.listarMinhasEntradas.mockResolvedValueOnce([entrada]);
+    await montar();
+    mocks.desfazerEntrada.mockResolvedValue({ contagem: { entraram: 0, total: 3 } });
+    mocks.listarMinhasEntradas.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByText("Desfazer a entrada de Beatriz Souza, B12?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    await act(async () => {});
+    expect(mocks.desfazerEntrada).toHaveBeenCalledWith("e1", "c1");
+    await waitFor(() => expect(screen.queryByText("Beatriz Souza")).toBeNull());
+    expect(screen.getByText(/Entraram 0 de 3/)).toBeTruthy();
+  });
+
+  it("desfazer com reentrada mostra o aviso na linha", async () => {
+    mocks.listarMinhasEntradas.mockResolvedValue([entrada]);
+    await montar();
+    const erro = new ErroApiMapa("Desfaça antes a reentrada");
+    erro.code = "CHECKIN_TEM_REENTRADA";
+    mocks.desfazerEntrada.mockRejectedValue(erro);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    await act(async () => {});
+    expect(screen.getByRole("alert").textContent).toBe("Desfaça antes a reentrada");
+  });
+});
