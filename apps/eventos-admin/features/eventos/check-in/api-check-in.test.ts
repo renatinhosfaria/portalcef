@@ -152,6 +152,30 @@ describe("prazo das chamadas", () => {
     expect(erro).toBeInstanceOf(DOMException);
     expect(classificarErroCheckin(erro)).toEqual({ tipo: "MENSAGEM", mensagem: "Sem conexão. Tente de novo." });
   });
+
+  it("prazo que estoura depois dos headers rejeita, em vez de devolver resposta vazia", async () => {
+    const controle = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controle.signal);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const corpo = new ReadableStream({
+          start(fluxo) {
+            const motivo = new DOMException("Tempo esgotado.", "TimeoutError");
+            controle.abort(motivo);
+            fluxo.error(motivo);
+          },
+        });
+        return new Response(corpo, { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+
+    const erro: unknown = await listarMinhasEntradas("ev-1", "s-1").catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(DOMException);
+    expect((erro as DOMException).name).toBe("TimeoutError");
+    expect(classificarErroCheckin(erro)).toEqual({ tipo: "MENSAGEM", mensagem: "Sem conexão. Tente de novo." });
+  });
 });
 
 describe("classificarErroCheckin", () => {

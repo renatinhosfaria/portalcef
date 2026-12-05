@@ -17,9 +17,16 @@ function sinalComPrazo(): AbortSignal {
   return controle.signal;
 }
 
-/** O erro do prazo (TimeoutError) não é TypeError: `buscarApi` o relança e `classificarErroCheckin` o trata como sem conexão. */
-function buscarComPrazo<T>(url: string, init?: RequestInit): Promise<T> {
-  return buscar<T>(url, { ...init, signal: sinalComPrazo() });
+/**
+ * O erro do prazo (TimeoutError) não é TypeError: `buscarApi` o relança e `classificarErroCheckin` o trata como sem conexão.
+ * Se o prazo estourar depois dos headers, a leitura do corpo falha e `respostaApi` devolveria `{}` como sucesso;
+ * por isso, um sinal abortado sempre vira erro.
+ */
+async function buscarComPrazo<T>(url: string, init?: RequestInit): Promise<T> {
+  const sinal = sinalComPrazo();
+  const resultado = await buscar<T>(url, { ...init, signal: sinal });
+  if (sinal.aborted) throw sinal.reason;
+  return resultado;
 }
 
 function baseCheckin(eventId: string): string {
