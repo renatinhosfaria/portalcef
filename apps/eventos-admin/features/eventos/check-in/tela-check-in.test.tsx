@@ -7,7 +7,7 @@ import type { CartaoCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, Sessa
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApiMapa } from "../conferencia/api-mapas";
 import * as api from "./api-check-in";
-import { tocarBipe } from "./bipe";
+import { desbloquearAudio, tocarBipe } from "./bipe";
 import { TelaCheckIn } from "./tela-check-in";
 
 vi.mock("./api-check-in", async () => {
@@ -22,7 +22,7 @@ vi.mock("./api-check-in", async () => {
     listarMinhasEntradas: vi.fn(),
   };
 });
-vi.mock("./bipe", () => ({ tocarBipe: vi.fn() }));
+vi.mock("./bipe", () => ({ tocarBipe: vi.fn(), desbloquearAudio: vi.fn() }));
 vi.mock("./leitor-qr", () => ({
   LeitorQr: ({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo: string) => void }) => (
     <div data-testid="leitor" data-pausado={String(pausado)}>
@@ -585,5 +585,37 @@ describe("TelaCheckIn - erro de QR e conflito", () => {
     expect(screen.getByText("Ingresso cancelado")).toBeTruthy();
     expect(mocks.listarMinhasEntradas).toHaveBeenCalledWith("e1", "s1");
     expect(mocks.listarSessoesCheckin).toHaveBeenCalledWith("e1");
+  });
+});
+
+describe("TelaCheckIn - áudio no iPhone", () => {
+  it("Buscar, Confirmar entrada e Confirmar reentrada desbloqueiam o áudio no próprio toque", async () => {
+    mocks.consultarIngresso.mockReturnValue(new Promise<CartaoCheckin>(() => {}));
+    await montar();
+    fireEvent.change(screen.getByLabelText("Digitar número do ingresso"), { target: { value: "K7Q482MX" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(desbloquearAudio).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    mocks.consultarIngresso.mockResolvedValue(cartaoValido);
+    mocks.confirmarEntrada.mockReturnValue(new Promise<RespostaEntradaCheckin>(() => {}));
+    await montar();
+    await lerQr("QR-1");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    expect(desbloquearAudio).toHaveBeenCalledTimes(2);
+    cleanup();
+
+    mocks.consultarIngresso.mockResolvedValue({
+      situacao: "JA_UTILIZADO",
+      ingresso,
+      ultimaEntrada: { em: "2026-12-06T22:12:00Z", porNome: "Renata", tipo: "VALIDO" },
+    });
+    mocks.liberarReentrada.mockReturnValue(new Promise<RespostaEntradaCheckin>(() => {}));
+    await montar();
+    await lerQr("QR-2");
+    fireEvent.click(screen.getByRole("button", { name: "Liberar reentrada" }));
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Foi ao carro" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reentrada" }));
+    expect(desbloquearAudio).toHaveBeenCalledTimes(3);
   });
 });

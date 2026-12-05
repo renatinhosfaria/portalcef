@@ -25,7 +25,7 @@ export function escolherSessaoInicial(sessoes: SessaoCheckin[], agora: Date): st
   return (emAndamentoOuProxima ?? hoje[hoje.length - 1]!).id;
 }
 
-/** Ex.: "Sábado 06/12, 19h", sempre no fuso de São Paulo. */
+/** Ex.: "Domingo 06/12, 19h", sempre no fuso de São Paulo. */
 export function formatarSessaoCurta(startsAt: string): string {
   const data = new Date(startsAt);
   const { weekday, day, month } = partesNoFuso(data);

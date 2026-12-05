@@ -14,7 +14,7 @@ import {
   listarMinhasEntradas,
   listarSessoesCheckin,
 } from "./api-check-in";
-import { tocarBipe } from "./bipe";
+import { desbloquearAudio, tocarBipe } from "./bipe";
 import { CartaoCheckIn } from "./cartao-check-in";
 import { criarFiltroLeitura } from "./filtro-leitura";
 import { LeitorQr } from "./leitor-qr";
@@ -219,6 +219,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
 
   function enviarNumero(evento: React.FormEvent) {
     evento.preventDefault();
+    desbloquearAudio();
     if (!sessaoId || ocupadoRef.current || consultando || enviando || sucesso) return;
     const normalizado = normalizarNumeroIngresso(numero);
     if (!normalizado) {
@@ -377,10 +378,14 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
                     cartao={aberto.cartao}
                     enviando={enviando}
                     erro={erroCartao}
-                    aoConfirmar={() => void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }))}
-                    aoLiberarReentrada={(motivo) =>
-                      void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }))
-                    }
+                    aoConfirmar={() => {
+                      desbloquearAudio();
+                      void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }));
+                    }}
+                    aoLiberarReentrada={(motivo) => {
+                      desbloquearAudio();
+                      void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }));
+                    }}
                     aoFechar={fecharPeloBotao}
                   />
                 ))}

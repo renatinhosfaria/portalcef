@@ -2,10 +2,12 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { desbloquearAudio } from "./bipe";
 import { criarDetectorQr } from "./detector-qr";
 import { LeitorQr } from "./leitor-qr";
 
 vi.mock("./detector-qr", () => ({ criarDetectorQr: vi.fn() }));
+vi.mock("./bipe", () => ({ desbloquearAudio: vi.fn() }));
 
 const detectar = vi.fn();
 const parar = vi.fn();
@@ -24,6 +26,7 @@ beforeEach(() => {
   parar.mockReset();
   getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: parar }] });
   vi.mocked(criarDetectorQr).mockReset().mockResolvedValue({ detectar });
+  vi.mocked(desbloquearAudio).mockClear();
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 });
@@ -40,6 +43,16 @@ describe("LeitorQr", () => {
     expect(getUserMedia).not.toHaveBeenCalled();
     await ligar();
     expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: "environment" } });
+  });
+
+  it("o toque em Ligar câmera desbloqueia o áudio dos bipes", async () => {
+    render(<LeitorQr pausado={false} aoLer={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ligar câmera" }));
+    // No próprio toque: o iPhone só libera o áudio durante o gesto.
+    expect(desbloquearAudio).toHaveBeenCalledOnce();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
   });
 
   it("explica quando a câmera está bloqueada", async () => {

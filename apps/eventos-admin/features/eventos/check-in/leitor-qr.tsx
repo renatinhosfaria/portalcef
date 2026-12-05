@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { desbloquearAudio } from "./bipe";
 import { criarDetectorQr, type DetectorQr } from "./detector-qr";
 
 const INTERVALO_LEITURA_MS = 250;
@@ -205,7 +206,10 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
       {!ligada && (
         <button
           type="button"
-          onClick={() => void ligar()}
+          onClick={() => {
+            desbloquearAudio();
+            void ligar();
+          }}
           className="min-h-12 w-full rounded-lg bg-primary px-4 text-base font-medium text-primary-foreground"
         >
           Ligar câmera
