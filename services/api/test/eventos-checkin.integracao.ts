@@ -1,6 +1,6 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { closeDb, eventoCheckins, eventoIngressos, eventoInventarioAssentos, eventoItensPedido, eventoMapaAssentos, eventoMapas, eventoPagamentos, eventoParticipantes, eventoPedidos, eventoSessoes, eventoTiposIngresso, eventos, getDb, schools, sql } from '@essencia/db';
+import { closeDb, eventoCheckins, eventoIngressos, eventoInventarioAssentos, eventoItensPedido, eventoMapaAssentos, eventoMapas, eventoPagamentos, eventoParticipantes, eventoPedidos, eventoSessoes, eventoTiposIngresso, eventos, eq, getDb, schools, sql } from '@essencia/db';
 import { gerarNumeroIngresso } from '@essencia/shared/eventos/ingresso';
 import { EventosCheckinService } from '../src/modules/eventos/eventos-checkin.service';
 import { gerarTokenIngresso } from '../src/modules/eventos/token-ingresso';
@@ -79,15 +79,35 @@ async function criarUsuaria(nome: string): Promise<string> {
 }
 
 /** Pedido pago simples, de um ingresso, no lugar informado do mapa. */
-async function ingressoPago(base: Awaited<ReturnType<typeof criarEvento>>, sessionId: string, lugarIndice: number, extra: Partial<IngressoTeste> = {}) {
+async function ingressoPago(base: Awaited<ReturnType<typeof criarEvento>>, sessionId: string, lugarIndice: number, extra: Partial<IngressoTeste> = {}, participanteNome?: string) {
   const tipo = await base.tipo('Inteira', 4500);
   const inv = await base.inventario(sessionId, lugarIndice);
   const { pedido, ingressos } = await criarPedido(base, {
     sessionId, inventarioId: inv.id, origin: 'VENDA', status: 'CONFIRMADO', totalCents: 4500,
+    participante: participanteNome ? { fullName: participanteNome } : undefined,
     itens: [{ ticketTypeId: tipo.id, totalPriceCents: 4500 }], ingressos: [{ itemIndice: 0, status: 'EMITIDO', ...extra }],
     pagamentos: [{ method: 'card' }],
   });
   return { pedido, ingresso: ingressos[0] };
+}
+
+/** Ator da escola do evento com uma linha real em users, exigida pelas FKs de evento_checkins. */
+async function atora(base: Awaited<ReturnType<typeof criarEvento>>, nome: string) {
+  return { userId: await criarUsuaria(nome), role: 'diretora_geral', schoolId: base.escola.id };
+}
+
+async function ingressoNoBanco(ingressoId: string) {
+  const [linha] = await db.select().from(eventoIngressos).where(eq(eventoIngressos.id, ingressoId));
+  return linha;
+}
+
+async function entradasDoIngresso(ingressoId: string) {
+  return db.select().from(eventoCheckins).where(eq(eventoCheckins.ticketId, ingressoId)).orderBy(eventoCheckins.checkedInAt);
+}
+
+/** Erro lançado pela promessa, para conferir a classe e o corpo. */
+function erroDe(promessa: Promise<unknown>): Promise<any> {
+  return promessa.then(() => { throw new Error('Era esperado um erro'); }, (erro) => erro);
 }
 
 describe('Check-in com PostgreSQL real', () => {
@@ -286,10 +306,292 @@ describe('Check-in com PostgreSQL real', () => {
     for (const chamada of [
       () => servico.sessoes(base.evento.id, intrusa),
       () => servico.consultar(base.evento.id, { sessaoId: sessao.id, numero: ingresso.numero }, intrusa),
+      () => servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, intrusa),
+      () => servico.reentrada(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id, motivo: 'saiu e voltou' }, intrusa),
+      () => servico.desfazer(base.evento.id, randomUUID(), intrusa),
+      () => servico.minhasEntradas(base.evento.id, sessao.id, intrusa),
     ]) {
       const erro = await chamada().catch((e) => e);
       expect(erro).toBeInstanceOf(BadRequestException);
       expect(erro.getResponse()).toMatchObject({ code: 'FORBIDDEN' });
     }
+  });
+
+  it('confirmar deixa o ingresso USADO, grava a entrada VALIDO e devolve o cartão JA_UTILIZADO com a contagem', async () => {
+    const base = await criarEvento('Espetáculo da confirmação', 2);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    await ingressoPago(base, sessao.id, 1);
+    const fulana = await atora(base, 'Fulana da Portaria');
+    const antes = await servico.contar(sessao.id);
+
+    const resposta = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, fulana);
+
+    const noBanco = await ingressoNoBanco(ingresso.id);
+    expect(noBanco.status).toBe('USADO');
+    expect(noBanco.usedAt).toBeInstanceOf(Date);
+    const entradas = await entradasDoIngresso(ingresso.id);
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0]).toMatchObject({
+      id: resposta.checkinId, sessionId: sessao.id, result: 'VALIDO', checkedInBy: fulana.userId, reason: null, desfeitoEm: null, desfeitoPor: null,
+    });
+    expect(entradas[0].checkedInAt.getTime()).toBe(noBanco.usedAt!.getTime());
+    expect(resposta.cartao.situacao).toBe('JA_UTILIZADO');
+    expect(resposta.cartao.ingresso?.id).toBe(ingresso.id);
+    expect(resposta.cartao.ultimaEntrada).toEqual({ em: entradas[0].checkedInAt.toISOString(), porNome: 'Fulana da Portaria', tipo: 'VALIDO' });
+    expect(antes).toEqual({ entraram: 0, total: 2 });
+    expect(resposta.contagem).toEqual({ entraram: 1, total: 2 });
+  });
+
+  it('duas confirmações simultâneas do mesmo ingresso geram uma entrada só e um 409 com o cartão JA_UTILIZADO', async () => {
+    const base = await criarEvento('Espetáculo da porta dupla', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+    const beltrana = await atora(base, 'Beltrana');
+    const entrada = { sessaoId: sessao.id, ingressoId: ingresso.id };
+
+    const resultados = await Promise.allSettled([
+      servico.confirmar(base.evento.id, entrada, fulana),
+      servico.confirmar(base.evento.id, entrada, beltrana),
+    ]);
+
+    const vencedoras = resultados.filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled');
+    const perdedoras = resultados.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(vencedoras).toHaveLength(1);
+    expect(perdedoras).toHaveLength(1);
+    expect(perdedoras[0].reason).toBeInstanceOf(ConflictException);
+    const corpo = perdedoras[0].reason.getResponse();
+    expect(corpo).toMatchObject({ code: 'CHECKIN_SITUACAO_MUDOU', message: 'A situação do ingresso mudou', details: { cartao: { situacao: 'JA_UTILIZADO' } } });
+    // A perdedora vê quem registrou a entrada vencedora.
+    const nomeDaVencedora = resultados[0].status === 'fulfilled' ? 'Fulana' : 'Beltrana';
+    expect(corpo.details.cartao.ultimaEntrada).toMatchObject({ porNome: nomeDaVencedora, tipo: 'VALIDO' });
+    const entradas = await entradasDoIngresso(ingresso.id);
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0].id).toBe(vencedoras[0].value.checkinId);
+  });
+
+  it('confirmar ingresso já usado, inexistente ou de outro evento dá 409 CHECKIN_SITUACAO_MUDOU com o cartão atual', async () => {
+    const base = await criarEvento('Espetáculo do ingresso usado', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso: usado } = await ingressoPago(base, sessao.id, 0, { status: 'USADO' });
+    const outro = await criarEvento('Espetáculo vizinho', 1);
+    const outraSessao = await outro.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso: doOutro } = await ingressoPago(outro, outraSessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+
+    const casos: Array<[string, unknown]> = [
+      [usado.id, { situacao: 'JA_UTILIZADO' }],
+      [randomUUID(), { situacao: 'NAO_ENCONTRADO', motivoNaoEncontrado: 'NUMERO_INEXISTENTE' }],
+      [doOutro.id, { situacao: 'NAO_ENCONTRADO', motivoNaoEncontrado: 'OUTRO_EVENTO' }],
+    ];
+    for (const [ingressoId, cartao] of casos) {
+      const erro = await erroDe(servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId }, fulana));
+      expect(erro).toBeInstanceOf(ConflictException);
+      expect(erro.getResponse()).toMatchObject({ code: 'CHECKIN_SITUACAO_MUDOU', details: { cartao } });
+    }
+    expect(await entradasDoIngresso(usado.id)).toHaveLength(0);
+    expect(await entradasDoIngresso(doOutro.id)).toHaveLength(0);
+    expect((await ingressoNoBanco(doOutro.id)).status).toBe('EMITIDO');
+  });
+
+  it('confirmar em sessão fora do check-in dá 409 SESSAO_INDISPONIVEL_CHECKIN sem gravar', async () => {
+    const base = await criarEvento('Espetáculo cancelado', 1);
+    const cancelada = await base.sessao(new Date('2026-12-07T22:00:00Z'), 'CANCELADA');
+    const { ingresso } = await ingressoPago(base, cancelada.id, 0);
+    const fulana = await atora(base, 'Fulana');
+
+    const erro = await erroDe(servico.confirmar(base.evento.id, { sessaoId: cancelada.id, ingressoId: ingresso.id }, fulana));
+
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect(erro.getResponse()).toMatchObject({ code: 'SESSAO_INDISPONIVEL_CHECKIN' });
+    expect((await ingressoNoBanco(ingresso.id)).status).toBe('EMITIDO');
+    expect(await entradasDoIngresso(ingresso.id)).toHaveLength(0);
+  });
+
+  it('reentrada de ingresso usado grava REENTRADA com o motivo e não muda o ingresso', async () => {
+    const base = await criarEvento('Espetáculo da reentrada liberada', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const beltrana = await atora(base, 'Beltrana');
+    const fulana = await atora(base, 'Fulana de Tal');
+    const confirmacao = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, beltrana);
+    const usadoAntes = await ingressoNoBanco(ingresso.id);
+
+    const resposta = await servico.reentrada(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id, motivo: 'saiu para buscar o filho' }, fulana);
+
+    const depois = await ingressoNoBanco(ingresso.id);
+    expect(depois.status).toBe('USADO');
+    expect(depois.usedAt?.getTime()).toBe(usadoAntes.usedAt?.getTime());
+    const entradas = await entradasDoIngresso(ingresso.id);
+    expect(entradas).toHaveLength(2);
+    expect(entradas[0].id).toBe(confirmacao.checkinId);
+    expect(entradas[1]).toMatchObject({
+      id: resposta.checkinId, sessionId: sessao.id, result: 'REENTRADA', reason: 'saiu para buscar o filho', checkedInBy: fulana.userId, desfeitoEm: null,
+    });
+    expect(resposta.cartao.situacao).toBe('JA_UTILIZADO');
+    expect(resposta.cartao.ultimaEntrada).toEqual({ em: entradas[1].checkedInAt.toISOString(), porNome: 'Fulana de Tal', tipo: 'REENTRADA' });
+    expect(resposta.contagem).toEqual({ entraram: 1, total: 1 });
+    const consulta = await servico.consultar(base.evento.id, { sessaoId: sessao.id, numero: ingresso.numero }, fulana);
+    expect(consulta.ultimaEntrada).toMatchObject({ tipo: 'REENTRADA', porNome: 'Fulana de Tal' });
+  });
+
+  it('reentrada de ingresso EMITIDO dá 409 CHECKIN_SITUACAO_MUDOU com o cartão VALIDO', async () => {
+    const base = await criarEvento('Espetáculo sem entrada', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+
+    const erro = await erroDe(servico.reentrada(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id, motivo: 'saiu e voltou' }, fulana));
+
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect(erro.getResponse()).toMatchObject({ code: 'CHECKIN_SITUACAO_MUDOU', details: { cartao: { situacao: 'VALIDO' } } });
+    expect(await entradasDoIngresso(ingresso.id)).toHaveLength(0);
+    expect((await ingressoNoBanco(ingresso.id)).status).toBe('EMITIDO');
+  });
+
+  it('desfazer a entrada VALIDO devolve o ingresso a EMITIDO e marca quem desfez', async () => {
+    const base = await criarEvento('Espetáculo do engano', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+    const beltrana = await atora(base, 'Beltrana');
+    const { checkinId } = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, fulana);
+
+    const resposta = await servico.desfazer(base.evento.id, checkinId, beltrana);
+
+    expect(resposta).toEqual({ contagem: { entraram: 0, total: 1 } });
+    const noBanco = await ingressoNoBanco(ingresso.id);
+    expect(noBanco.status).toBe('EMITIDO');
+    expect(noBanco.usedAt).toBeNull();
+    const [entrada] = await entradasDoIngresso(ingresso.id);
+    expect(entrada.desfeitoEm).toBeInstanceOf(Date);
+    expect(entrada.desfeitoPor).toBe(beltrana.userId);
+    const consulta = await servico.consultar(base.evento.id, { sessaoId: sessao.id, numero: ingresso.numero }, fulana);
+    expect(consulta.situacao).toBe('VALIDO');
+  });
+
+  it('desfazer duas vezes dá 409 CHECKIN_JA_DESFEITO', async () => {
+    const base = await criarEvento('Espetáculo do duplo engano', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+    const { checkinId } = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, fulana);
+    await servico.desfazer(base.evento.id, checkinId, fulana);
+    const [primeiraVez] = await entradasDoIngresso(ingresso.id);
+
+    const erro = await erroDe(servico.desfazer(base.evento.id, checkinId, fulana));
+
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect(erro.getResponse()).toMatchObject({ code: 'CHECKIN_JA_DESFEITO', message: 'Esta entrada já foi desfeita' });
+    const [depois] = await entradasDoIngresso(ingresso.id);
+    expect(depois.desfeitoEm?.getTime()).toBe(primeiraVez.desfeitoEm?.getTime());
+  });
+
+  it('desfazer a entrada VALIDO com reentrada ativa dá 409 CHECKIN_TEM_REENTRADA; desfeita a reentrada, passa', async () => {
+    const base = await criarEvento('Espetáculo da ordem de desfazer', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+    const confirmacao = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, fulana);
+    const reentrada = await servico.reentrada(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id, motivo: 'saiu e voltou' }, fulana);
+
+    const erro = await erroDe(servico.desfazer(base.evento.id, confirmacao.checkinId, fulana));
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect(erro.getResponse()).toMatchObject({ code: 'CHECKIN_TEM_REENTRADA', message: 'Desfaça antes a reentrada' });
+    expect((await entradasDoIngresso(ingresso.id)).every((entrada) => entrada.desfeitoEm === null)).toBe(true);
+
+    // Desfazer a reentrada não muda o ingresso.
+    await expect(servico.desfazer(base.evento.id, reentrada.checkinId, fulana)).resolves.toEqual({ contagem: { entraram: 1, total: 1 } });
+    expect((await ingressoNoBanco(ingresso.id)).status).toBe('USADO');
+
+    await expect(servico.desfazer(base.evento.id, confirmacao.checkinId, fulana)).resolves.toEqual({ contagem: { entraram: 0, total: 1 } });
+    expect((await ingressoNoBanco(ingresso.id)).status).toBe('EMITIDO');
+  });
+
+  it('desfazer a entrada de um ingresso cancelado depois mantém o ingresso CANCELADO', async () => {
+    const base = await criarEvento('Espetáculo do cancelamento', 1);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(base, sessao.id, 0);
+    const fulana = await atora(base, 'Fulana');
+    const { checkinId } = await servico.confirmar(base.evento.id, { sessaoId: sessao.id, ingressoId: ingresso.id }, fulana);
+    const revogadoEm = new Date('2026-12-07T22:30:00Z');
+    await db.update(eventoIngressos).set({ status: 'CANCELADO', revokedAt: revogadoEm }).where(eq(eventoIngressos.id, ingresso.id));
+    const usadoEm = (await ingressoNoBanco(ingresso.id)).usedAt;
+
+    await servico.desfazer(base.evento.id, checkinId, fulana);
+
+    const noBanco = await ingressoNoBanco(ingresso.id);
+    expect(noBanco.status).toBe('CANCELADO');
+    expect(noBanco.usedAt?.getTime()).toBe(usadoEm?.getTime());
+    const [entrada] = await entradasDoIngresso(ingresso.id);
+    expect(entrada.desfeitoPor).toBe(fulana.userId);
+  });
+
+  it('desfazer entrada inexistente ou de sessão de outro evento dá 404 CHECKIN_NAO_ENCONTRADO', async () => {
+    const base = await criarEvento('Espetáculo da portaria certa', 1);
+    await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const outro = await criarEvento('Espetáculo de outra portaria', 1);
+    const outraSessao = await outro.sessao(new Date('2026-12-07T22:00:00Z'));
+    const { ingresso } = await ingressoPago(outro, outraSessao.id, 0);
+    const daOutra = await atora(outro, 'Fulana da outra portaria');
+    const { checkinId } = await servico.confirmar(outro.evento.id, { sessaoId: outraSessao.id, ingressoId: ingresso.id }, daOutra);
+    const fulana = await atora(base, 'Fulana');
+
+    for (const id of [checkinId, randomUUID()]) {
+      const erro = await erroDe(servico.desfazer(base.evento.id, id, fulana));
+      expect(erro).toBeInstanceOf(NotFoundException);
+      expect(erro.getResponse()).toMatchObject({ code: 'CHECKIN_NAO_ENCONTRADO', message: 'Entrada não encontrada' });
+    }
+    const [entrada] = await entradasDoIngresso(ingresso.id);
+    expect(entrada.desfeitoEm).toBeNull();
+    expect((await ingressoNoBanco(ingresso.id)).status).toBe('USADO');
+  });
+
+  it('minhasEntradas devolve as 10 entradas ativas mais recentes da atora na sessão', async () => {
+    const base = await criarEvento('Espetáculo da fila', 13);
+    const sessao = await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const outraSessao = await base.sessao(new Date('2026-12-08T22:00:00Z'));
+    const fulana = await atora(base, 'Fulana');
+    const beltrana = await atora(base, 'Beltrana');
+    const ingressos = [];
+    for (let i = 0; i < 12; i++) {
+      ingressos.push((await ingressoPago(base, sessao.id, i, { status: 'USADO' }, `Participante ${i + 1}`)).ingresso);
+    }
+    const { ingresso: daOutraSessao } = await ingressoPago(base, outraSessao.id, 12, { status: 'USADO' });
+    const minuto = (m: number) => new Date(Date.UTC(2026, 11, 7, 21, m));
+    // 12 entradas ativas da Fulana, uma por minuto; a 11ª (índice 10) é uma reentrada.
+    const minhas = await db.insert(eventoCheckins).values(ingressos.map((ingresso, i) => ({
+      ticketId: ingresso.id, sessionId: sessao.id, result: (i === 10 ? 'REENTRADA' : 'VALIDO') as 'REENTRADA' | 'VALIDO',
+      reason: i === 10 ? 'saiu e voltou' : null, checkedInAt: minuto(i), checkedInBy: fulana.userId,
+    }))).returning();
+    // Mais recentes que todas as dela, mas fora da lista: desfeita, de outra pessoa, de outra sessão e com resultado antigo.
+    await db.insert(eventoCheckins).values([
+      { ticketId: ingressos[0].id, sessionId: sessao.id, result: 'REENTRADA', reason: 'engano', checkedInAt: minuto(30), checkedInBy: fulana.userId, desfeitoEm: minuto(31), desfeitoPor: fulana.userId },
+      { ticketId: ingressos[1].id, sessionId: sessao.id, result: 'REENTRADA', reason: 'saiu', checkedInAt: minuto(32), checkedInBy: beltrana.userId },
+      { ticketId: daOutraSessao.id, sessionId: outraSessao.id, result: 'VALIDO', checkedInAt: minuto(33), checkedInBy: fulana.userId },
+      { ticketId: ingressos[2].id, sessionId: sessao.id, result: 'JA_UTILIZADO', checkedInAt: minuto(34), checkedInBy: fulana.userId },
+    ]);
+
+    const lista = await servico.minhasEntradas(base.evento.id, sessao.id, fulana);
+
+    const esperadas = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map((i) => ({
+      id: minhas[i].id, tipo: i === 10 ? 'REENTRADA' : 'VALIDO', em: minuto(i).toISOString(), numero: ingressos[i].numero,
+      participantName: `Participante ${i + 1}`, rowLabel: 'A', seatNumber: String(i + 1),
+    }));
+    expect(lista).toEqual(esperadas);
+  });
+
+  it('minhasEntradas de sessão de outro evento dá 409 SESSAO_INDISPONIVEL_CHECKIN', async () => {
+    const base = await criarEvento('Espetáculo da lista', 1);
+    await base.sessao(new Date('2026-12-07T22:00:00Z'));
+    const outro = await criarEvento('Espetáculo da outra lista', 1);
+    const sessaoDoOutro = await outro.sessao(new Date('2026-12-07T22:00:00Z'));
+    const fulana = await atora(base, 'Fulana');
+
+    const erro = await erroDe(servico.minhasEntradas(base.evento.id, sessaoDoOutro.id, fulana));
+
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect(erro.getResponse()).toMatchObject({ code: 'SESSAO_INDISPONIVEL_CHECKIN' });
   });
 });
