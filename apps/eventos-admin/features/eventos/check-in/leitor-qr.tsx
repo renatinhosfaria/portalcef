@@ -19,12 +19,31 @@ function mensagemDoErro(erro: unknown): string {
 }
 
 type WakeLockSentinelLike = { release(): Promise<void> };
+type NavigatorComTelaAcesa = Navigator & { wakeLock?: { request(tipo: "screen"): Promise<WakeLockSentinelLike> } };
+
+async function pedirTelaAcesa(): Promise<WakeLockSentinelLike | null> {
+  try {
+    return (await (navigator as NavigatorComTelaAcesa).wakeLock?.request("screen")) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function soltarTelaAcesa(sentinela: WakeLockSentinelLike | null) {
+  void sentinela?.release().catch(() => undefined);
+}
+
+/** Vídeo ainda sem quadro (logo depois de ligar ou de voltar de outro app). */
+function semQuadroAinda(erro: unknown): boolean {
+  return erro instanceof DOMException && erro.name === "InvalidStateError";
+}
 
 export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo: string) => void }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const detectorRef = useRef<DetectorQr | null>(null);
+  const detectorPromessaRef = useRef<Promise<DetectorQr> | null>(null);
   const pausadoRef = useRef(pausado);
   const aoLerRef = useRef(aoLer);
   const [ligada, setLigada] = useState(false);
@@ -39,12 +58,32 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
   const iniciandoRef = useRef(false);
 
   const desligar = useCallback(() => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
     streamRef.current = null;
-    void wakeLockRef.current?.release().catch(() => undefined);
+    soltarTelaAcesa(wakeLockRef.current);
     wakeLockRef.current = null;
     detectorRef.current = null;
   }, []);
+
+  /** A mesma promessa serve à pré-carga e ao ligar; se ela falhar, o próximo pedido tenta de novo. */
+  const obterDetector = useCallback((): Promise<DetectorQr> => {
+    if (!detectorPromessaRef.current) {
+      const promessa = criarDetectorQr();
+      detectorPromessaRef.current = promessa;
+      promessa.catch(() => {
+        if (detectorPromessaRef.current === promessa) detectorPromessaRef.current = null;
+      });
+    }
+    return detectorPromessaRef.current;
+  }, []);
+
+  // Pré-carrega o detector (no iPhone, o .wasm de quase 1 MB) antes do toque em "Ligar câmera".
+  useEffect(() => {
+    obterDetector().catch(() => undefined);
+  }, [obterDetector]);
 
   const ligar = useCallback(async () => {
     if (iniciandoRef.current) return;
@@ -59,7 +98,7 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
         return;
       }
       streamRef.current = stream;
-      const detector = await criarDetectorQr();
+      const detector = await obterDetector();
       if (!montadoRef.current) {
         desligar();
         return;
@@ -70,17 +109,22 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
         video.srcObject = stream;
         await video.play().catch(() => undefined);
       }
-      try {
-        wakeLock = (await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLockSentinelLike> } }).wakeLock?.request("screen")) ?? null;
-      } catch {
-        wakeLock = null;
-      }
+      wakeLock = await pedirTelaAcesa();
       if (!montadoRef.current) {
-        void wakeLock?.release().catch(() => undefined);
+        soltarTelaAcesa(wakeLock);
         desligar();
         return;
       }
       wakeLockRef.current = wakeLock;
+      const camera = stream;
+      camera.getTracks().forEach((trilha) => {
+        // A câmera parou sem a pessoa pedir (troca de app no iPhone, outro app pegou a câmera): volta o botão.
+        trilha.onended = () => {
+          if (streamRef.current !== camera) return;
+          desligar();
+          if (montadoRef.current) setLigada(false);
+        };
+      });
       setLigada(true);
     } catch (e) {
       desligar();
@@ -88,7 +132,30 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
     } finally {
       iniciandoRef.current = false;
     }
-  }, [desligar]);
+  }, [desligar, obterDetector]);
+
+  // O navegador solta a tela acesa quando a página some (troca de app); ao voltar, pede de novo.
+  useEffect(() => {
+    if (!ligada) return;
+    let ativo = true;
+    async function renovarTelaAcesa() {
+      const sentinela = await pedirTelaAcesa();
+      if (!ativo || !streamRef.current) {
+        soltarTelaAcesa(sentinela);
+        return;
+      }
+      soltarTelaAcesa(wakeLockRef.current);
+      wakeLockRef.current = sentinela;
+    }
+    const aoMudarVisibilidade = () => {
+      if (document.visibilityState === "visible") void renovarTelaAcesa();
+    };
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
+    return () => {
+      ativo = false;
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+    };
+  }, [ligada]);
 
   // Laço de leitura: pula o ciclo se estiver pausado ou se a leitura anterior não terminou.
   useEffect(() => {
@@ -105,6 +172,7 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
           if (codigo && !pausadoRef.current && montadoRef.current) aoLerRef.current(codigo);
         })
         .catch((e: unknown) => {
+          if (semQuadroAinda(e)) return;
           // Falha do detector (ex.: wasm não carregou): desliga a câmera e manda digitar o número.
           console.error("Falha ao ler QR", e);
           clearInterval(id);

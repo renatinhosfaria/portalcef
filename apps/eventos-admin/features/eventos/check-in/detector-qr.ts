@@ -4,6 +4,13 @@ export interface DetectorQr {
 
 const CAMINHO_WASM = "/eventos-admin/zxing/zxing_reader.wasm";
 
+// Objeto único: o zxing compara as opções por referência e, se mudarem, descarta o .wasm já carregado.
+const OPCOES_ZXING = {
+  overrides: {
+    locateFile: (caminho: string, prefixo: string) => (caminho.endsWith(".wasm") ? CAMINHO_WASM : prefixo + caminho),
+  },
+};
+
 type DetectorComDetect = { detect(imagem: HTMLVideoElement): Promise<Array<{ rawValue: string }>> };
 
 function paraDetector(detector: DetectorComDetect): DetectorQr {
@@ -30,10 +37,6 @@ export async function criarDetectorQr(): Promise<DetectorQr> {
   }
 
   const { BarcodeDetector, prepareZXingModule } = await import("barcode-detector/ponyfill");
-  prepareZXingModule({
-    overrides: {
-      locateFile: (caminho: string, prefixo: string) => (caminho.endsWith(".wasm") ? CAMINHO_WASM : prefixo + caminho),
-    },
-  });
+  prepareZXingModule(OPCOES_ZXING);
   return paraDetector(new BarcodeDetector({ formats: ["qr_code"] }));
 }
