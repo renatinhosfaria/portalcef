@@ -44,7 +44,7 @@
 
 ---
 
-### Tarefa 1: Banco — desfazer e reentrada em `evento_checkins`
+### Task 1: Banco — desfazer e reentrada em `evento_checkins`
 
 **Arquivos:**
 - Criar: `packages/db/drizzle/0063_eventos_checkin_desfazer.sql`
@@ -83,7 +83,7 @@ test("check-ins guardam quem desfez e aceitam reentrada", () => {
 - [ ] **Passo 4:** rode `pnpm --filter @essencia/db test`. Esperado: PASSA.
 - [ ] **Passo 5:** rode `pnpm --filter @essencia/db build`, depois lint e typecheck de `@essencia/db`, e faça o commit `feat(eventos): colunas de desfazer e reentrada nos check-ins`.
 
-### Tarefa 2: Contratos compartilhados (Zod e tipos)
+### Task 2: Contratos compartilhados (Zod e tipos)
 
 **Arquivos:**
 - Alterar: `packages/shared/src/schemas/eventos.ts`
@@ -120,7 +120,7 @@ export interface EntradaCheckinResumo { id: string; tipo: "VALIDO" | "REENTRADA"
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** rode `pnpm --filter @essencia/shared build`, depois lint e typecheck de `@essencia/shared`, e faça o commit `feat(eventos): contratos do check-in`.
 
-### Tarefa 3: Leitura e conferência do QR
+### Task 3: Leitura e conferência do QR
 
 **Arquivos:**
 - Alterar: `services/api/src/modules/eventos/token-ingresso.ts`
@@ -142,7 +142,7 @@ export interface EntradaCheckinResumo { id: string; tipo: "VALIDO" | "REENTRADA"
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** commit `feat(eventos): conferência da assinatura do QR do ingresso`.
 
-### Tarefa 4: Regra da situação do ingresso
+### Task 4: Regra da situação do ingresso
 
 **Arquivos:**
 - Criar: `services/api/src/modules/eventos/checkin-regras.ts`
@@ -185,7 +185,7 @@ export function classificarIngressoCheckin(dados: DadosClassificacaoCheckin): Re
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** commit `feat(eventos): regra da situação do ingresso no check-in`.
 
-### Tarefa 5: Serviço — sessões e consulta (só leitura)
+### Task 5: Serviço — sessões e consulta (só leitura)
 
 **Arquivos:**
 - Criar: `services/api/src/modules/eventos/eventos-checkin.service.ts`
@@ -230,7 +230,7 @@ Regras de montagem que o plano fixa:
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** lint e typecheck de `@essencia/api`, depois o commit `feat(eventos): consulta de ingresso e sessões do check-in`.
 
-### Tarefa 6: Serviço — confirmar, reentrada, desfazer e minhas entradas
+### Task 6: Serviço — confirmar, reentrada, desfazer e minhas entradas
 
 **Arquivos:**
 - Alterar: `services/api/src/modules/eventos/eventos-checkin.service.ts`
@@ -276,7 +276,7 @@ Erros, todos com `{ code, message }` e, quando indicado, `details`:
 - [ ] **Passo 4:** rode o mesmo comando, mais `./scripts/testar-concorrencia-eventos.sh`, que roda todas as integrações (inclusive relatórios e concorrência), para conferir que o `users.name` da Tarefa 1 não quebrou nada. Esperado: PASSA.
 - [ ] **Passo 5:** commit `feat(eventos): confirmar, reentrada e desfazer no check-in`.
 
-### Tarefa 7: Controller e registro no módulo
+### Task 7: Controller e registro no módulo
 
 **Arquivos:**
 - Criar: `services/api/src/modules/eventos/eventos-checkin.controller.ts`
@@ -307,7 +307,7 @@ Os POST respondem `@HttpCode(200)`. O corpo é validado com a função `validar`
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: os dois PASSAM.
 - [ ] **Passo 5:** lint e typecheck de `@essencia/api`, depois o commit `feat(eventos): rotas do check-in`.
 
-### Tarefa 8: Painel — cliente HTTP, sessões e erros
+### Task 8: Painel — cliente HTTP, sessões e erros
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/features/eventos/check-in/api-check-in.ts`
@@ -363,7 +363,7 @@ export function formatarSessaoCurta(startsAt: string): string; // "Sábado 06/12
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** commit `feat(eventos): cliente e sessões do check-in no painel`.
 
-### Tarefa 9: Painel — câmera, detector e filtro de repetição
+### Task 9: Painel — câmera, detector e filtro de repetição
 
 **Arquivos:**
 - Adicionar dependências em `apps/eventos-admin`: `pnpm --filter @essencia/eventos-admin add barcode-detector@3.2.5 zxing-wasm@3.1.8`. `zxing-wasm` entra direto, na mesma versão que o `barcode-detector` fixa, para o teste achar o arquivo.
@@ -419,7 +419,7 @@ Comportamento de `LeitorQr`:
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** lint e typecheck de `@essencia/eventos-admin`, depois o commit `feat(eventos): leitor de QR com câmera no painel`, incluindo `pnpm-lock.yaml`.
 
-### Tarefa 10: Painel — cartão do ingresso
+### Task 10: Painel — cartão do ingresso
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/features/eventos/check-in/cartao-check-in.tsx`
@@ -458,7 +458,7 @@ Títulos, cores e ações: exatamente a tabela "Cartão" da spec. O número do i
 - [ ] **Passo 4:** rode o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5:** commit `feat(eventos): cartão do ingresso no check-in`.
 
-### Tarefa 11: Painel — tela de check-in
+### Task 11: Painel — tela de check-in
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/features/eventos/check-in/seletor-sessao.tsx`
@@ -512,7 +512,7 @@ Comportamento de `TelaCheckIn`:
 - [ ] **Passo 4:** rode `pnpm --filter @essencia/eventos-admin exec vitest run --environment node features/eventos/check-in`. Esperado: PASSA.
 - [ ] **Passo 5:** lint e typecheck de `@essencia/eventos-admin`, depois o commit `feat(eventos): tela de check-in no painel`.
 
-### Tarefa 12: Rota em tela cheia e item no menu
+### Task 12: Rota em tela cheia e item no menu
 
 **Arquivos:**
 - Criar: `apps/eventos-admin/app/check-in/[id]/page.tsx`, que só repassa o `id`, como `app/eventos/[id]/pedidos/page.tsx`, e renderiza `<TelaCheckIn eventId={id} />`
@@ -526,7 +526,7 @@ Comportamento de `TelaCheckIn`:
 - [ ] **Passo 4:** rode `pnpm --filter @essencia/eventos-admin test`. Esperado: PASSA, sem teste antigo apontando para o rascunho apagado.
 - [ ] **Passo 5:** commit `feat(eventos): rota de check-in em tela cheia e item no menu`.
 
-### Tarefa 13: Verificação final
+### Task 13: Verificação final
 
 **Arquivos:**
 - Alterar: `docs/superpowers/specs/2026-12-05-eventos-check-in-design.md`, linha `**Status:**`, para "implementado em AAAA-MM-DD na branch `feat/eventos-check-in`", com a data real.
