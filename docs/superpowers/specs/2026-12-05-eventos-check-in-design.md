@@ -234,14 +234,16 @@ Array<{ id: string; tipo: "VALIDO" | "REENTRADA"; em: string; numero: string; pa
 - **Rascunho removido:** `app/eventos/[id]/check-in/page.tsx` deixa de existir.
 - **Tela cheia:** o layout raiz continua exigindo sessão e envolvendo tudo em `<Shell>`. A tela de check-in se desenha numa camada `fixed inset-0 z-50` sobre o Shell, com fundo próprio. O topo tem um botão "Sair", que volta para `/eventos/{id}`.
 - **Menu do evento:** `WorkspaceShell` acrescenta `{ key: "check-in", label: "Check-in", href: "/check-in/{id}", semEstado: true }` depois de "Relatórios".
-- **Carregamento:** a página é um Server Component que busca `/check-in/sessoes` com `serverFetch` e entrega os dados a um Client Component.
+- **Carregamento:** como nas abas Pedidos e Relatórios, a página só repassa o `id` para `TelaCheckIn`, um Client Component que busca `/check-in/sessoes` pelo navegador.
 
 ### Arquivos novos em `apps/eventos-admin/features/eventos/check-in/`
 
 | Arquivo | Papel |
 |---------|-------|
 | `api-check-in.ts` | Chamadas às rotas acima (`clientFetch`), com tratamento do `409 CHECKIN_SITUACAO_MUDOU`. |
-| `escolher-sessao.ts` | Função pura da sessão pré-selecionada. |
+| `sessoes-check-in.ts` | Funções puras: sessão pré-selecionada e data curta da sessão ("Sábado 06/12, 19h"). |
+| `filtro-leitura.ts` | Função pura que decide se um código lido pela câmera deve ser ignorado por repetição. |
+| `detector-qr.ts` | Cria o detector de QR: o nativo, se existir, ou o do `barcode-detector` com o `.wasm` local. |
 | `tela-check-in.tsx` | Estado da tela: sessão, câmera, cartão aberto, envio em andamento, últimas entradas. |
 | `seletor-sessao.tsx` | Lista de sessões com data, hora e "Entraram X de Y". |
 | `leitor-qr.tsx` | Câmera e leitura contínua do QR. |
@@ -251,7 +253,7 @@ Array<{ id: string; tipo: "VALIDO" | "REENTRADA"; em: string; numero: string; pa
 
 ### Sessão pré-selecionada
 
-`escolher-sessao.ts` decide qual sessão já vem escolhida:
+`escolherSessaoInicial` (em `sessoes-check-in.ts`) decide qual sessão já vem escolhida:
 1. com uma sessão só, é ela;
 2. senão, olha as sessões de hoje (data de `startsAt` no fuso `America/Sao_Paulo`) e escolhe a primeira com `endsAt` no futuro. Se todas já terminaram, escolhe a última de hoje;
 3. senão, nenhuma vem escolhida, e a tela mostra a lista.
@@ -263,7 +265,7 @@ O topo mostra "Sábado 06/12, 19h · Entraram X de Y" e um link "trocar".
 - **Biblioteca:** `barcode-detector` (versão 3), importada de `barcode-detector/ponyfill`. Usa o `BarcodeDetector` nativo onde existir (Chrome no Android) e o leitor zxing em WebAssembly nos outros (Safari no iPhone).
 - **WebAssembly servido pelo próprio app:** o `barcode-detector` fixa a versão exata do `zxing-wasm` (3.2.5 → 3.1.8). O `zxing_reader.wasm` desse pacote é copiado e versionado em `apps/eventos-admin/public/zxing/`, e é carregado com `prepareZXingModule`, apontando para `/eventos-admin/zxing/zxing_reader.wasm`. Nada de CDN externo. Um teste compara o arquivo versionado com o do pacote instalado e falha se a dependência for atualizada sem copiar o arquivo de novo.
 - **Câmera:** `getUserMedia({ video: { facingMode: "environment" } })`, ligada por um toque em "Ligar câmera". O navegador exige um gesto da pessoa no iPhone.
-- **Leitura:** a cada 250 ms enquanto nenhum cartão estiver aberto. Ao achar um código, pausa e chama `consultar`. Depois que o cartão fecha, o mesmo código é ignorado por 3 segundos, para não reabrir o cartão sozinho.
+- **Leitura:** a cada 250 ms enquanto nenhum cartão estiver aberto. Ao achar um código, pausa e chama `consultar`. Depois que o cartão fecha, o último código fica ignorado enquanto continuar na frente da câmera e por mais 2 segundos depois que sair dela. Assim, quem segura o celular parado depois de entrar não reabre o cartão como "Já utilizado".
 - **Câmera negada ou ausente:** a tela explica como liberar a câmera nas configurações do navegador e mantém o campo de número funcionando.
 - **Tela acesa:** pede Wake Lock enquanto a câmera estiver ligada e solta ao sair.
 - **Ao sair:** desliga a câmera ao sair da tela e ao trocar de sessão.
@@ -316,7 +318,7 @@ A lista fica abaixo do campo de número e mostra hora, número, nome, lugar e o 
 | `409 CHECKIN_SITUACAO_MUDOU` | Troca o cartão pelo `details.cartao` recebido, com o bipe de erro. |
 | `409 SESSAO_INDISPONIVEL_CHECKIN` | Volta para a escolha de sessão e recarrega a lista. |
 | `401` | Recarrega a página, e o layout raiz leva ao login. |
-| `403` | "Você não tem acesso ao check-in deste evento." |
+| `403` ou `FORBIDDEN` | "Você não tem acesso ao check-in deste evento." |
 | Evento sem sessão disponível | "Nenhuma sessão disponível para check-in." e o botão "Sair". |
 
 ## Testes
@@ -336,18 +338,19 @@ Primeiro o teste, depois o código.
   - desfazer duas vezes dá `409`;
   - a contagem bate;
   - ingresso de outro evento dá `NAO_ENCONTRADO/OUTRO_EVENTO`;
-  - evento de outra escola dá `403`.
+  - evento de outra escola dá `FORBIDDEN` (o `BadRequestException` de `assertSchoolScope`, como nas outras rotas de eventos).
 - `eventos-checkin.controller.spec.ts`: perfis fora de `EVENTOS_ADMIN_ROLES` recebem `403`; corpo com `qr` e `numero` juntos, ou sem nenhum, recebe `400`.
 
 **Painel (`apps/eventos-admin`, vitest)**
-- `escolher-sessao.test.ts`: os três casos, incluindo a virada de dia no fuso de São Paulo.
+- `sessoes-check-in.test.ts`: os três casos da escolha, incluindo a virada de dia no fuso de São Paulo, e a data curta.
+- `filtro-leitura.test.ts`: o código continua ignorado enquanto é visto e volta a valer 2 s depois de sumir; outro código vale na hora.
 - `cartao-check-in.test.tsx`: título, cor e botões de cada situação; motivo obrigatório na reentrada; aviso de estorno parcial.
 - `tela-check-in.test.tsx`, com o leitor substituído por um falso:
   - leitura abre o cartão;
   - confirmar atualiza o contador;
   - `409` troca o cartão;
   - número inválido não chama a API;
-  - o mesmo código não reabre o cartão em menos de 3 s.
+  - o mesmo código, ainda na frente da câmera depois de confirmar, não reabre o cartão.
 - `workspace-shell.test.tsx`: o item "Check-in" aponta para `/check-in/{id}`.
 - `zxing-wasm.test.ts`: o `.wasm` em `public/zxing/` é idêntico ao do `zxing-wasm` instalado.
 
