@@ -8,6 +8,7 @@ const INTERVALO_LEITURA_MS = 250;
 const MSG_BLOQUEADA =
   "A câmera está bloqueada. Libere o acesso nas configurações do navegador e toque em Ligar câmera de novo. Enquanto isso, digite o número do ingresso.";
 const MSG_SEM_CAMERA = "Este aparelho não tem câmera disponível. Digite o número do ingresso.";
+const MSG_FALHA_LEITURA = "Não foi possível ler QR neste aparelho. Digite o número do ingresso.";
 const MSG_GENERICA = "Não foi possível abrir a câmera. Digite o número do ingresso.";
 
 function mensagemDoErro(erro: unknown): string {
@@ -34,29 +35,60 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
     aoLerRef.current = aoLer;
   }, [pausado, aoLer]);
 
+  const montadoRef = useRef(true);
+  const iniciandoRef = useRef(false);
+
+  const desligar = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    void wakeLockRef.current?.release().catch(() => undefined);
+    wakeLockRef.current = null;
+    detectorRef.current = null;
+  }, []);
+
   const ligar = useCallback(async () => {
+    if (iniciandoRef.current) return;
+    iniciandoRef.current = true;
     setErro(null);
+    let stream: MediaStream | null = null;
+    let wakeLock: WakeLockSentinelLike | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (!montadoRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
-      detectorRef.current = await criarDetectorQr();
+      const detector = await criarDetectorQr();
+      if (!montadoRef.current) {
+        desligar();
+        return;
+      }
+      detectorRef.current = detector;
       const video = videoRef.current;
       if (video) {
         video.srcObject = stream;
         await video.play().catch(() => undefined);
       }
       try {
-        wakeLockRef.current = (await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLockSentinelLike> } }).wakeLock?.request("screen")) ?? null;
+        wakeLock = (await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLockSentinelLike> } }).wakeLock?.request("screen")) ?? null;
       } catch {
-        wakeLockRef.current = null;
+        wakeLock = null;
       }
+      if (!montadoRef.current) {
+        void wakeLock?.release().catch(() => undefined);
+        desligar();
+        return;
+      }
+      wakeLockRef.current = wakeLock;
       setLigada(true);
     } catch (e) {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-      setErro(mensagemDoErro(e));
+      desligar();
+      if (montadoRef.current) setErro(mensagemDoErro(e));
+    } finally {
+      iniciandoRef.current = false;
     }
-  }, []);
+  }, [desligar]);
 
   // Laço de leitura: pula o ciclo se estiver pausado ou se a leitura anterior não terminou.
   useEffect(() => {
@@ -70,26 +102,33 @@ export function LeitorQr({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo:
       detector
         .detectar(video)
         .then((codigo) => {
-          if (codigo && !pausadoRef.current) aoLerRef.current(codigo);
+          if (codigo && !pausadoRef.current && montadoRef.current) aoLerRef.current(codigo);
         })
-        .catch(() => undefined)
+        .catch((e: unknown) => {
+          // Falha do detector (ex.: wasm não carregou): desliga a câmera e manda digitar o número.
+          console.error("Falha ao ler QR", e);
+          clearInterval(id);
+          desligar();
+          if (montadoRef.current) {
+            setLigada(false);
+            setErro(MSG_FALHA_LEITURA);
+          }
+        })
         .finally(() => {
           ocupado = false;
         });
     }, INTERVALO_LEITURA_MS);
     return () => clearInterval(id);
-  }, [ligada]);
+  }, [ligada, desligar]);
 
   // Ao desmontar: para as trilhas e solta a tela acesa.
-  useEffect(
-    () => () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-      void wakeLockRef.current?.release().catch(() => undefined);
-      wakeLockRef.current = null;
-    },
-    [],
-  );
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => {
+      montadoRef.current = false;
+      desligar();
+    };
+  }, [desligar]);
 
   return (
     <div className="space-y-3">

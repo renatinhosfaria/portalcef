@@ -94,4 +94,42 @@ describe("LeitorQr", () => {
     unmount();
     expect(parar).toHaveBeenCalled();
   });
+  it("para as trilhas se desmontar enquanto o getUserMedia está pendente", async () => {
+    let resolver: (s: unknown) => void = () => undefined;
+    getUserMedia.mockReturnValue(new Promise((r) => (resolver = r)));
+    const { unmount } = render(<LeitorQr pausado={false} aoLer={vi.fn()} />);
+    await ligar();
+    unmount();
+    await act(async () => {
+      resolver({ getTracks: () => [{ stop: parar }] });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(parar).toHaveBeenCalled();
+  });
+
+  it("ignora o segundo toque enquanto a câmera está ligando", async () => {
+    getUserMedia.mockReturnValue(new Promise(() => undefined));
+    render(<LeitorQr pausado={false} aoLer={vi.fn()} />);
+    const botao = screen.getByRole("button", { name: "Ligar câmera" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("desliga a câmera e avisa quando o detector falha", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    detectar.mockRejectedValue(new Error("wasm 404"));
+    render(<LeitorQr pausado={false} aoLer={vi.fn()} />);
+    await ligar();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByText("Não foi possível ler QR neste aparelho. Digite o número do ingresso.")).toBeTruthy();
+    expect(parar).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Ligar câmera" })).toBeTruthy();
+    expect(console.error).toHaveBeenCalled();
+  });
 });
