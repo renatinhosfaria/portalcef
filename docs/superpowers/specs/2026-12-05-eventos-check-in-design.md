@@ -1,7 +1,7 @@
 # Check-in de ingressos na porta do evento — Design
 
 **Data:** 2026-12-05
-**Status:** aprovado pelo Renato em 2026-12-05, aguardando plano de implementação
+**Status:** implementado em 2026-12-05 na branch `feat/eventos-check-in`
 **Contexto:** na entrada do evento, a funcionária da escola precisa conferir o ingresso de quem chega. Ela pode ler o QR code do voucher com a câmera do celular ou digitar o número do ingresso, e o sistema registra a entrada.
 
 ## Intenção
