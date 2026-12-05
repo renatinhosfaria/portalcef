@@ -6,16 +6,32 @@ import { ErroApiMapa } from "../conferencia/api-mapas";
 const JSON_HEADERS = { "content-type": "application/json" };
 const MENSAGEM_SEM_CONEXAO = "Sem conexão. Tente de novo.";
 
+/** Prazo de cada chamada: com a rede travada, a chamada desiste e a tela mostra "Sem conexão". */
+export const PRAZO_CHECKIN_MS = 10000;
+
+function sinalComPrazo(): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(PRAZO_CHECKIN_MS);
+  // Safari anterior ao 16 não tem AbortSignal.timeout.
+  const controle = new AbortController();
+  setTimeout(() => controle.abort(new DOMException("Tempo esgotado.", "TimeoutError")), PRAZO_CHECKIN_MS);
+  return controle.signal;
+}
+
+/** O erro do prazo (TimeoutError) não é TypeError: `buscarApi` o relança e `classificarErroCheckin` o trata como sem conexão. */
+function buscarComPrazo<T>(url: string, init?: RequestInit): Promise<T> {
+  return buscar<T>(url, { ...init, signal: sinalComPrazo() });
+}
+
 function baseCheckin(eventId: string): string {
   return `/eventos-admin/api/eventos/admin/${eventId}/check-in`;
 }
 
 function postar<T>(url: string, input: unknown): Promise<T> {
-  return buscar<T>(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input) });
+  return buscarComPrazo<T>(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input) });
 }
 
 export function listarSessoesCheckin(eventId: string): Promise<SessoesCheckin> {
-  return buscar(`${baseCheckin(eventId)}/sessoes`);
+  return buscarComPrazo(`${baseCheckin(eventId)}/sessoes`);
 }
 
 export function consultarIngresso(eventId: string, input: ConsultarCheckinInput): Promise<CartaoCheckin> {
@@ -31,11 +47,11 @@ export function liberarReentrada(eventId: string, input: ReentradaCheckinInput):
 }
 
 export function desfazerEntrada(eventId: string, checkinId: string): Promise<{ contagem: ContagemCheckin }> {
-  return buscar(`${baseCheckin(eventId)}/entradas/${encodeURIComponent(checkinId)}/desfazer`, { method: "POST" });
+  return buscarComPrazo(`${baseCheckin(eventId)}/entradas/${encodeURIComponent(checkinId)}/desfazer`, { method: "POST" });
 }
 
 export function listarMinhasEntradas(eventId: string, sessaoId: string): Promise<EntradaCheckinResumo[]> {
-  return buscar(`${baseCheckin(eventId)}/minhas-entradas?sessaoId=${encodeURIComponent(sessaoId)}`);
+  return buscarComPrazo(`${baseCheckin(eventId)}/minhas-entradas?sessaoId=${encodeURIComponent(sessaoId)}`);
 }
 
 export type ErroCheckin =

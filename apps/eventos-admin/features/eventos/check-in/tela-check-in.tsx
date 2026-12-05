@@ -49,6 +49,11 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   const montadoRef = useRef(true);
   // Sessão aberta agora (null no seletor): resultados de outra sessão são descartados.
   const sessaoRef = useRef<string | null>(null);
+  // Operação do cartão em curso (consulta ou envio). Cada uma guarda o número com que começou e só
+  // mexe na tela se ele ainda for o atual; trocar de sessão, Fechar e Cancelar passam o número adiante.
+  const operacaoRef = useRef(0);
+  // Recarga da lista: a última chamada vence, para duas respostas fora de ordem não se sobreporem.
+  const listaRef = useRef(0);
 
   useEffect(() => {
     montadoRef.current = true;
@@ -93,9 +98,10 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
 
   const recarregarEntradas = useCallback(
     async (sessao: string) => {
+      const pedido = ++listaRef.current;
       try {
         const lista = await listarMinhasEntradas(eventId, sessao);
-        if (montadoRef.current && sessaoRef.current === sessao) setEntradas(lista);
+        if (montadoRef.current && listaRef.current === pedido && sessaoRef.current === sessao) setEntradas(lista);
       } catch (erro) {
         if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
       }
@@ -112,12 +118,18 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setSessoes((atuais) => atuais?.map((s) => (s.id === sessao ? { ...s, ...contagem } : s)) ?? atuais);
   }
 
-  function voltarAoSeletor() {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
+  /** Abandona a operação do cartão em curso: a resposta dela, quando chegar, não mexe na tela, e as travas são soltas. */
+  function abandonarOperacao() {
+    operacaoRef.current += 1;
     ocupadoRef.current = false;
     setConsultando(false);
     setEnviando(false);
+  }
+
+  function voltarAoSeletor() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    abandonarOperacao();
     abrirCartao(null);
     setSucesso(false);
     setErroCartao(null);
@@ -136,27 +148,34 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     return null;
   }
 
+  /** Começa uma operação do cartão e devolve quem diz se ela ainda vale. */
+  function iniciarOperacao(sessao: string): () => boolean {
+    const operacao = ++operacaoRef.current;
+    return () => montadoRef.current && operacaoRef.current === operacao && sessaoRef.current === sessao;
+  }
+
   async function consultar(sessao: string, entrada: { qr: string } | { numero: string }) {
+    const vigente = iniciarOperacao(sessao);
     ocupadoRef.current = true;
     setConsultando(true);
     try {
       const cartao = await consultarIngresso(eventId, { sessaoId: sessao, ...entrada });
-      if (!montadoRef.current || sessaoRef.current !== sessao) return;
+      if (!vigente()) return;
       setErroNumero(null);
       setErroCartao(null);
       if ("numero" in entrada) setNumero("");
       abrirCartao({ cartao, codigo: "qr" in entrada ? entrada.qr : null });
       if (cartao.situacao !== "VALIDO") tocarBipe("erro");
     } catch (erro) {
-      if (!montadoRef.current || sessaoRef.current !== sessao) return;
+      if (!vigente()) return;
       const mensagem = tratarErro(erro);
       if (mensagem) {
         if (abertoRef.current) setErroCartao(mensagem);
         else setErroNumero(mensagem);
       }
     } finally {
-      // Se a sessão mudou, `voltarAoSeletor` já liberou as travas (e outra operação pode ter começado).
-      if (montadoRef.current && sessaoRef.current === sessao) {
+      // Operação abandonada: quem a abandonou já soltou as travas (e outra operação pode ter começado).
+      if (vigente()) {
         ocupadoRef.current = false;
         setConsultando(false);
       }
@@ -187,27 +206,42 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setErroCartao(null);
   }
 
+  /** Fechar e Cancelar: com um envio pendente, a tela fica livre na hora e a resposta dele é descartada. */
+  function fecharPeloBotao() {
+    abandonarOperacao();
+    fecharCartao();
+  }
+
   async function enviar(chamar: (sessao: string, ingressoId: string) => Promise<RespostaEntradaCheckin>) {
     const atual = abertoRef.current;
     const ingressoId = atual?.cartao.ingresso?.id;
-    if (!sessaoId || !atual || !ingressoId || ocupadoRef.current) return;
+    const sessao = sessaoId;
+    if (!sessao || !atual || !ingressoId || ocupadoRef.current) return;
+    const vigente = iniciarOperacao(sessao);
     ocupadoRef.current = true;
     setEnviando(true);
     setErroCartao(null);
     try {
-      const resposta = await chamar(sessaoId, ingressoId);
-      if (!montadoRef.current || sessaoRef.current !== sessaoId) return;
-      tocarBipe("sucesso");
-      setSucesso(true);
-      atualizarContagem(sessaoId, resposta.contagem);
-      void recarregarEntradas(sessaoId);
+      const resposta = await chamar(sessao, ingressoId);
+      if (!montadoRef.current) return;
+      const valeParaOCartao = vigente();
+      if (valeParaOCartao) {
+        tocarBipe("sucesso");
+        setSucesso(true);
+      }
+      // A entrada foi gravada: mesmo com a operação abandonada, a lista e a contagem da sessão mostram isso.
+      if (sessaoRef.current === sessao) {
+        atualizarContagem(sessao, resposta.contagem);
+        void recarregarEntradas(sessao);
+      }
+      if (!valeParaOCartao) return;
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
         setSucesso(false);
         fecharCartao();
       }, DURACAO_SUCESSO_MS);
     } catch (erro) {
-      if (!montadoRef.current || sessaoRef.current !== sessaoId) return;
+      if (!vigente()) return;
       const classe = classificarErroCheckin(erro);
       if (classe.tipo === "CONFLITO") {
         abrirCartao({ cartao: classe.cartao, codigo: atual.codigo });
@@ -217,7 +251,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
         if (mensagem) setErroCartao(mensagem);
       }
     } finally {
-      if (montadoRef.current && sessaoRef.current === sessaoId) {
+      if (vigente()) {
         ocupadoRef.current = false;
         setEnviando(false);
       }
@@ -289,6 +323,12 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
 
         <LeitorQr pausado={!!aberto || enviando || consultando || sucesso} aoLer={aoLer} />
 
+        {consultando && (
+          <p role="status" className="text-base font-semibold text-slate-900">
+            Consultando…
+          </p>
+        )}
+
         {aberto &&
           (sucesso ? (
             <p role="status" className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-2xl font-bold text-emerald-900">
@@ -303,7 +343,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
               aoLiberarReentrada={(motivo) =>
                 void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }))
               }
-              aoFechar={fecharCartao}
+              aoFechar={fecharPeloBotao}
             />
           ))}
 

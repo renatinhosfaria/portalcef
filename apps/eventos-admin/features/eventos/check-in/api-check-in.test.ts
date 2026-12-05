@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CartaoCheckin } from "@essencia/shared/types";
 import { ErroApiMapa } from "../conferencia/api-mapas";
 import {
+  PRAZO_CHECKIN_MS,
   classificarErroCheckin,
   confirmarEntrada,
   consultarIngresso,
@@ -13,7 +14,11 @@ import {
 
 const BASE = "/eventos-admin/api/eventos/admin/ev-1/check-in";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 function fingirFetch(data: unknown) {
   const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ data })));
@@ -87,6 +92,65 @@ describe("api-check-in", () => {
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE}/minhas-entradas?sessaoId=s%201%26x`);
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBeUndefined();
+  });
+});
+
+describe("prazo das chamadas", () => {
+  const consulta = { sessaoId: "s-1", qr: "abc" };
+
+  it("o prazo é de 10 segundos", () => {
+    expect(PRAZO_CHECKIN_MS).toBe(10000);
+  });
+
+  it.each([
+    ["listarSessoesCheckin", () => listarSessoesCheckin("ev-1")],
+    ["consultarIngresso", () => consultarIngresso("ev-1", consulta as never)],
+    ["confirmarEntrada", () => confirmarEntrada("ev-1", { sessaoId: "s-1", ingressoId: "i-1" })],
+    ["liberarReentrada", () => liberarReentrada("ev-1", { sessaoId: "s-1", ingressoId: "i-1", motivo: "Foi ao carro" })],
+    ["desfazerEntrada", () => desfazerEntrada("ev-1", "c-1")],
+    ["listarMinhasEntradas", () => listarMinhasEntradas("ev-1", "s-1")],
+  ] as const)("%s passa ao fetch um sinal com o prazo", async (_nome, chamar) => {
+    const fetchMock = fingirFetch({});
+    const prazo = vi.spyOn(AbortSignal, "timeout");
+
+    await chamar();
+
+    const sinal = fetchMock.mock.calls[0]?.[1]?.signal;
+    expect(sinal).toBeInstanceOf(AbortSignal);
+    expect(prazo).toHaveBeenCalledWith(PRAZO_CHECKIN_MS);
+    expect(sinal).toBe(prazo.mock.results[0]?.value);
+  });
+
+  it("sem AbortSignal.timeout (Safari antigo), o sinal ainda aborta no prazo", async () => {
+    vi.useFakeTimers();
+    const fetchMock = fingirFetch({});
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, "timeout")!;
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+    try {
+      await listarSessoesCheckin("ev-1");
+    } finally {
+      Object.defineProperty(AbortSignal, "timeout", original);
+    }
+
+    const sinal = fetchMock.mock.calls[0]?.[1]?.signal;
+    expect(sinal).toBeInstanceOf(AbortSignal);
+    expect(sinal?.aborted).toBe(false);
+    vi.advanceTimersByTime(PRAZO_CHECKIN_MS);
+    expect(sinal?.aborted).toBe(true);
+  });
+
+  it("prazo esgotado vira \"Sem conexão. Tente de novo.\"", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("x", "TimeoutError");
+      }),
+    );
+
+    const erro: unknown = await consultarIngresso("ev-1", consulta as never).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(DOMException);
+    expect(classificarErroCheckin(erro)).toEqual({ tipo: "MENSAGEM", mensagem: "Sem conexão. Tente de novo." });
   });
 });
 

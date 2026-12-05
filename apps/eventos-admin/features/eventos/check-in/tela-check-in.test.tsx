@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { CartaoCheckin, EntradaCheckinResumo, SessaoCheckin } from "@essencia/shared/types";
+import type { CartaoCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, SessaoCheckin } from "@essencia/shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApiMapa } from "../conferencia/api-mapas";
 import * as api from "./api-check-in";
@@ -61,6 +61,12 @@ const ingresso = {
   orderNumber: "PED-0042",
 };
 const cartaoValido: CartaoCheckin = { situacao: "VALIDO", ingresso };
+// Outra pessoa, lida depois: o cartão dela não pode receber o resultado do anterior.
+const cartaoB: CartaoCheckin = {
+  situacao: "VALIDO",
+  ingresso: { ...ingresso, id: "i2", numero: "P3R9T2WZ", participantName: "Carla Dias", seatNumber: "13" },
+};
+const respostaA: RespostaEntradaCheckin = { checkinId: "c1", cartao: cartaoValido, contagem: { entraram: 2, total: 3 } };
 const entrada: EntradaCheckinResumo = {
   id: "c1",
   tipo: "VALIDO",
@@ -342,5 +348,97 @@ describe("TelaCheckIn - correção 1/5", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
     await act(async () => {});
     expect(screen.getByRole("alert").textContent).toBe("Não foi possível desfazer. Tente de novo.");
+  });
+});
+
+describe("TelaCheckIn - prazo e operações abandonadas", () => {
+  // Deixa a confirmação do cartão aberto pendente e devolve quem a resolve.
+  async function confirmarPendente(): Promise<(r: RespostaEntradaCheckin) => void> {
+    let resolver!: (r: RespostaEntradaCheckin) => void;
+    mocks.confirmarEntrada.mockReturnValueOnce(new Promise<RespostaEntradaCheckin>((r) => (resolver = r)));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+    return resolver;
+  }
+
+  it("durante a consulta mostra Consultando…", async () => {
+    mocks.consultarIngresso.mockReturnValue(new Promise<CartaoCheckin>(() => {}));
+    await montar();
+    await lerQr("QR-1");
+    expect(screen.getByRole("status").textContent).toBe("Consultando…");
+  });
+
+  it("Cancelar com a confirmação pendente fecha o cartão, libera a tela e descarta a resposta atrasada", async () => {
+    await montar();
+    await lerQr("QR-A");
+    const resolverA = await confirmarPendente();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await act(async () => {});
+    expect(screen.queryByText("Ingresso válido")).toBeNull();
+    expect(screen.getByTestId("leitor").dataset.pausado).toBe("false");
+    expect((screen.getByRole("button", { name: "Buscar" }) as HTMLButtonElement).disabled).toBe(false);
+
+    mocks.consultarIngresso.mockClear();
+    mocks.consultarIngresso.mockResolvedValue(cartaoB);
+    await lerQr("QR-B");
+    expect(mocks.consultarIngresso).toHaveBeenCalledWith("e1", { sessaoId: "s1", qr: "QR-B" });
+    expect(screen.getByText("Carla Dias")).toBeTruthy();
+
+    // A entrada de A foi gravada: a lista e a contagem mostram isso, mas o cartão de B não muda.
+    mocks.listarMinhasEntradas.mockResolvedValue([entrada]);
+    await act(async () => resolverA(respostaA));
+    expect(tocarBipe).not.toHaveBeenCalledWith("sucesso");
+    expect(screen.queryByText("Entrada registrada")).toBeNull();
+    expect(screen.getByText("Carla Dias")).toBeTruthy();
+    expect(screen.getByText(/Entraram 2 de 3/)).toBeTruthy();
+    expect(screen.getByText("Beatriz Souza")).toBeTruthy();
+  });
+
+  it("resposta atrasada de A depois de trocar e voltar à mesma sessão não mexe no cartão de B", async () => {
+    await montar();
+    await lerQr("QR-A");
+    const resolverA = await confirmarPendente();
+
+    fireEvent.click(screen.getByRole("button", { name: "trocar" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /Domingo 06\/12/ }));
+    await act(async () => {});
+    mocks.consultarIngresso.mockResolvedValue(cartaoB);
+    await lerQr("QR-B");
+    expect(screen.getByText("Carla Dias")).toBeTruthy();
+
+    await act(async () => resolverA(respostaA));
+    expect(screen.getByText("Carla Dias")).toBeTruthy();
+    expect(screen.getByText("Ingresso válido")).toBeTruthy();
+    expect(screen.queryByText("Entrada registrada")).toBeNull();
+    expect(tocarBipe).not.toHaveBeenCalledWith("sucesso");
+
+    mocks.confirmarEntrada.mockResolvedValue({ ...respostaA, checkinId: "c2", cartao: cartaoB });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+    expect(mocks.confirmarEntrada).toHaveBeenLastCalledWith("e1", { sessaoId: "s1", ingressoId: "i2" });
+  });
+
+  it("o fim da confirmação abandonada não destrava a confirmação de B em andamento", async () => {
+    await montar();
+    await lerQr("QR-A");
+    const resolverA = await confirmarPendente();
+
+    fireEvent.click(screen.getByRole("button", { name: "trocar" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /Domingo 06\/12/ }));
+    await act(async () => {});
+    mocks.consultarIngresso.mockResolvedValue(cartaoB);
+    await lerQr("QR-B");
+    mocks.confirmarEntrada.mockReturnValueOnce(new Promise<RespostaEntradaCheckin>(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+
+    await act(async () => resolverA(respostaA));
+    const botao = screen.getByRole("button", { name: "Confirmar entrada" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(true);
+    fireEvent.click(botao);
+    expect(mocks.confirmarEntrada).toHaveBeenCalledTimes(2);
   });
 });
