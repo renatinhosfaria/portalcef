@@ -131,6 +131,17 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setSessoes((atuais) => atuais?.map((s) => (s.id === sessao ? { ...s, ...contagem } : s)) ?? atuais);
   }
 
+  /** Busca de novo só a contagem da sessão, sem mexer no resto da tela; a falha é ignorada (menos a de login). */
+  async function recarregarContagem(sessao: string) {
+    try {
+      const resposta = await listarSessoesCheckin(eventId);
+      const atualizada = resposta.sessoes.find((s) => s.id === sessao);
+      if (montadoRef.current && atualizada) atualizarContagem(sessao, { entraram: atualizada.entraram, total: atualizada.total });
+    } catch (erro) {
+      if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
+    }
+  }
+
   /** Abandona a operação do cartão em curso: a resposta dela, quando chegar, não mexe na tela, e as travas são soltas. */
   function abandonarOperacao() {
     operacaoRef.current += 1;
@@ -183,8 +194,13 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
       if (!vigente()) return;
       const mensagem = tratarErro(erro);
       if (mensagem) {
-        if (abertoRef.current) setErroCartao(mensagem);
-        else setErroNumero(mensagem);
+        if (abertoRef.current) {
+          setErroCartao(mensagem);
+        } else {
+          setErroNumero(mensagem);
+          // O mesmo QR, parado na frente da câmera, não volta a ser consultado várias vezes por segundo.
+          if ("qr" in entrada) filtroRef.current.marcar(entrada.qr, Date.now());
+        }
       }
     } finally {
       // Operação abandonada: quem a abandonou já soltou as travas (e outra operação pode ter começado).
@@ -259,6 +275,9 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
       if (classe.tipo === "CONFLITO") {
         abrirCartao({ cartao: classe.cartao, codigo: atual.codigo });
         tocarBipe("erro");
+        // Depois de um "Sem conexão" num envio que o servidor gravou, a entrada aparece na lista e na contagem.
+        void recarregarEntradas(sessao);
+        void recarregarContagem(sessao);
       } else {
         const mensagem = tratarErro(erro);
         if (mensagem) setErroCartao(mensagem);

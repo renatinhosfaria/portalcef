@@ -522,3 +522,68 @@ describe("TelaCheckIn - layout no celular", () => {
     }
   });
 });
+
+describe("TelaCheckIn - erro de QR e conflito", () => {
+  function erroConflito(cartao: CartaoCheckin): ErroApiMapa {
+    const erro = new ErroApiMapa("A situação mudou");
+    erro.code = "CHECKIN_SITUACAO_MUDOU";
+    erro.details = { cartao };
+    return erro;
+  }
+  const usado: CartaoCheckin = {
+    situacao: "JA_UTILIZADO",
+    ingresso,
+    ultimaEntrada: { em: "2026-12-06T22:12:00Z", porNome: "Renata", tipo: "VALIDO" },
+  };
+
+  it("QR que deu erro na consulta não é consultado de novo enquanto continua na frente da câmera", async () => {
+    mocks.consultarIngresso.mockRejectedValue(new TypeError("falhou"));
+    await montar();
+    await lerQr("QR-1");
+    expect(screen.getByText("Sem conexão. Tente de novo.")).toBeTruthy();
+    expect(mocks.consultarIngresso).toHaveBeenCalledOnce();
+
+    await lerQr("QR-1");
+    expect(mocks.consultarIngresso).toHaveBeenCalledOnce();
+
+    mocks.consultarIngresso.mockResolvedValue(cartaoB);
+    await lerQr("QR-2");
+    expect(mocks.consultarIngresso).toHaveBeenCalledTimes(2);
+  });
+
+  it("conflito ao confirmar recarrega a lista e a contagem", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockRejectedValue(erroConflito(usado));
+    mocks.listarMinhasEntradas.mockResolvedValue([entrada]);
+    mocks.listarSessoesCheckin.mockResolvedValue({
+      evento: { id: "e1", nome: "Festa" },
+      sessoes: [sessao("s1", "2026-12-06T22:00:00Z", "2026-12-07T01:00:00Z", 2, 3)],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {});
+
+    expect(screen.getByText("Já utilizado")).toBeTruthy();
+    expect(screen.getByText("Beatriz Souza")).toBeTruthy();
+    expect(screen.getByText(/Entraram 2 de 3/)).toBeTruthy();
+  });
+
+  it("conflito ao liberar reentrada também recarrega a lista e a contagem", async () => {
+    mocks.consultarIngresso.mockResolvedValue(usado);
+    await montar();
+    await lerQr("QR-1");
+    fireEvent.click(screen.getByRole("button", { name: "Liberar reentrada" }));
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Foi ao carro" } });
+    mocks.liberarReentrada.mockRejectedValue(erroConflito({ situacao: "CANCELADO", ingresso }));
+    mocks.listarMinhasEntradas.mockClear();
+    mocks.listarSessoesCheckin.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar reentrada" }));
+    await act(async () => {});
+
+    expect(screen.getByText("Ingresso cancelado")).toBeTruthy();
+    expect(mocks.listarMinhasEntradas).toHaveBeenCalledWith("e1", "s1");
+    expect(mocks.listarSessoesCheckin).toHaveBeenCalledWith("e1");
+  });
+});
