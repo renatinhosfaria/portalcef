@@ -17,12 +17,14 @@
     "@essencia/tailwind-config": "workspace:*",
     "@essencia/ui": "workspace:*",
     "@react-pdf/renderer": "^4.3.1",
+    "barcode-detector": "3.2.5",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.469.0",
     "next": "15.5.25",
     "pdfjs-dist": "^6.4.299",
     "react": "19.0.4",
-    "react-dom": "19.0.4"
+    "react-dom": "19.0.4",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@essencia/config": "workspace:*",
