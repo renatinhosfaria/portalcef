@@ -221,3 +221,59 @@ export interface RelatorioFinanceiroEvento extends CabecalhoRelatorioEvento {
     }>;
   };
 }
+
+export type SituacaoCheckin = "VALIDO" | "JA_UTILIZADO" | "OUTRA_SESSAO" | "CANCELADO" | "ESTORNADO" | "NAO_ENCONTRADO";
+export type MotivoNaoEncontradoCheckin = "QR_INVALIDO" | "NUMERO_INEXISTENTE" | "OUTRO_EVENTO";
+
+export interface CartaoCheckin {
+  situacao: SituacaoCheckin;
+  motivoNaoEncontrado?: MotivoNaoEncontradoCheckin;
+  ingresso?: {
+    id: string;
+    numero: string;
+    participantName: string;
+    studentName: string | null;
+    rowLabel: string;
+    seatNumber: string;
+    ticketTypeName: string; // "Cortesia" quando origin = CORTESIA
+    orderNumber: string;
+  };
+  sessaoDoIngresso?: { id: string; startsAt: string }; // só em OUTRA_SESSAO
+  ultimaEntrada?: { em: string; porNome: string; tipo: "VALIDO" | "REENTRADA" }; // só em JA_UTILIZADO
+  estornoParcialCents?: number;
+}
+
+export interface ContagemCheckin {
+  entraram: number;
+  total: number;
+}
+
+export interface SessaoCheckin {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  entraram: number;
+  total: number;
+}
+
+export interface SessoesCheckin {
+  evento: { id: string; nome: string };
+  sessoes: SessaoCheckin[];
+}
+
+export interface RespostaEntradaCheckin {
+  checkinId: string;
+  cartao: CartaoCheckin;
+  contagem: ContagemCheckin;
+}
+
+export interface EntradaCheckinResumo {
+  id: string;
+  tipo: "VALIDO" | "REENTRADA";
+  em: string;
+  numero: string;
+  participantName: string;
+  rowLabel: string;
+  seatNumber: string;
+}

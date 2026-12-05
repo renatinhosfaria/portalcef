@@ -99,6 +99,26 @@ export const corrigirContatoPedidoSchema = z.object({
 }).strict();
 export type CorrigirContatoPedidoInput = z.infer<typeof corrigirContatoPedidoSchema>;
 
+export const consultarCheckinSchema = z.object({
+  sessaoId: z.string().uuid(),
+  qr: z.string().trim().min(1).max(2000).optional(),
+  numero: z.string().trim().min(1).max(20).optional(),
+}).strict().refine((valor) => (valor.qr !== undefined) !== (valor.numero !== undefined), {
+  message: "Informe exatamente um entre qr e numero",
+});
+export const confirmarCheckinSchema = z.object({
+  sessaoId: z.string().uuid(),
+  ingressoId: z.string().uuid(),
+}).strict();
+export const reentradaCheckinSchema = z.object({
+  sessaoId: z.string().uuid(),
+  ingressoId: z.string().uuid(),
+  motivo: z.string().trim().min(3).max(200),
+}).strict();
+export type ConsultarCheckinInput = z.infer<typeof consultarCheckinSchema>;
+export type ConfirmarCheckinInput = z.infer<typeof confirmarCheckinSchema>;
+export type ReentradaCheckinInput = z.infer<typeof reentradaCheckinSchema>;
+
 export const criarCupomSchema = z.object({
   id: z.string().uuid().optional(), version: z.number().int().positive().optional(),
   code: z.string().trim().min(1).max(80), name: z.string().trim().max(200).nullable().optional(),
