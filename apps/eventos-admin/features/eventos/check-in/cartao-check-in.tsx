@@ -57,6 +57,14 @@ export function CartaoCheckIn({
 }) {
   const [reentradaAberta, setReentradaAberta] = useState(false);
   const [motivo, setMotivo] = useState("");
+  // Outro cartão no mesmo componente não pode herdar o motivo digitado no anterior.
+  // Só a troca da referência de `cartao` zera; um novo `erro` com o mesmo cartão mantém o campo.
+  const [cartaoAnterior, setCartaoAnterior] = useState(cartao);
+  if (cartaoAnterior !== cartao) {
+    setCartaoAnterior(cartao);
+    setReentradaAberta(false);
+    setMotivo("");
+  }
   const motivoLimpo = motivo.trim();
   const motivoValido = motivoLimpo.length >= MOTIVO_MIN && motivoLimpo.length <= MOTIVO_MAX;
   const { ingresso, ultimaEntrada, sessaoDoIngresso } = cartao;

@@ -162,4 +162,33 @@ describe("CartaoCheckIn", () => {
     montar({ situacao: "VALIDO", ingresso }, { erro: "Sem conexão. Tente de novo." });
     expect(screen.getByRole("alert").textContent).toBe("Sem conexão. Tente de novo.");
   });
+
+  describe("troca de cartão", () => {
+    const acoes = { aoConfirmar: vi.fn(), aoLiberarReentrada: vi.fn(), aoFechar: vi.fn() };
+
+    function abrirReentrada(cartao: CartaoCheckin) {
+      const resultado = render(<CartaoCheckIn cartao={cartao} enviando={false} erro={null} {...acoes} />);
+      fireEvent.click(screen.getByRole("button", { name: "Liberar reentrada" }));
+      fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "saiu para o banheiro" } });
+      return resultado;
+    }
+
+    it("descarta o motivo e fecha o campo quando chega outro cartão", () => {
+      const a: CartaoCheckin = { situacao: "JA_UTILIZADO", ingresso };
+      const b: CartaoCheckin = { situacao: "JA_UTILIZADO", ingresso: { ...ingresso, id: "i2", numero: "AAAA1111" } };
+      const { rerender } = abrirReentrada(a);
+      rerender(<CartaoCheckIn cartao={b} enviando={false} erro={null} {...acoes} />);
+      expect(screen.queryByLabelText("Motivo")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Confirmar reentrada" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Liberar reentrada" })).toBeTruthy();
+    });
+
+    it("mantém o campo e o motivo quando só o erro muda no mesmo cartão", () => {
+      const a: CartaoCheckin = { situacao: "JA_UTILIZADO", ingresso };
+      const { rerender } = abrirReentrada(a);
+      rerender(<CartaoCheckIn cartao={a} enviando={false} erro="Sem conexão. Tente de novo." {...acoes} />);
+      expect((screen.getByLabelText("Motivo") as HTMLInputElement).value).toBe("saiu para o banheiro");
+      expect(screen.getByRole("alert").textContent).toBe("Sem conexão. Tente de novo.");
+    });
+  });
 });
