@@ -25,6 +25,8 @@ import {
   eventoCupomUsos,
   eventoCupomRetencaoStatusEnum,
   eventoCupomUsoStatusEnum,
+  eventoCheckins,
+  eventoCheckinResultadoEnum,
 } from "./eventos.js";
 
 test("expõe as entidades do módulo e mantém unicidade por sessão", () => {
@@ -279,4 +281,17 @@ test("pagamentos guardam taxa, líquido e estorno do Stripe", () => {
   assert.doesNotMatch(migracao, /DROP|DELETE|UPDATE/i);
   const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
   assert.ok(journal.entries.some((entry: { tag: string }) => entry.tag === "0062_eventos_taxas_stripe"));
+});
+
+test("check-ins guardam quem desfez e aceitam reentrada", () => {
+  assert.ok((eventoCheckinResultadoEnum as readonly string[]).includes("REENTRADA"));
+  assert.equal(eventoCheckins.desfeitoEm.notNull, false);
+  assert.equal(eventoCheckins.desfeitoPor.notNull, false);
+  const migracao = readFileSync(join(__dirname, "../../drizzle/0063_eventos_checkin_desfazer.sql"), "utf8");
+  assert.match(migracao, /ADD COLUMN "desfeito_em" timestamp with time zone/);
+  assert.match(migracao, /ADD COLUMN "desfeito_por" uuid/);
+  assert.match(migracao, /FOREIGN KEY \("desfeito_por"\) REFERENCES "public"."users"\("id"\)/);
+  assert.doesNotMatch(migracao, /DROP|DELETE FROM|UPDATE "/i);
+  const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
+  assert.ok(journal.entries.some((e: { tag: string }) => e.tag === "0063_eventos_checkin_desfazer"));
 });

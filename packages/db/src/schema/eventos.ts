@@ -125,6 +125,7 @@ export type EventoIngressoStatus = (typeof eventoIngressoStatusEnum)[number];
 
 export const eventoCheckinResultadoEnum = [
   "VALIDO",
+  "REENTRADA",
   "JA_UTILIZADO",
   "CANCELADO",
   "SESSAO_INCORRETA",
@@ -1034,6 +1035,10 @@ export const eventoCheckins = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     reason: text("reason"),
+    desfeitoEm: timestamp("desfeito_em", { withTimezone: true }),
+    desfeitoPor: uuid("desfeito_por").references(() => users.id, {
+      onDelete: "restrict",
+    }),
     ...timestamps(),
   },
   (table) => ({
@@ -1453,6 +1458,7 @@ export const eventoCheckinsRelations = relations(eventoCheckins, ({ one }) => ({
   ticket: one(eventoIngressos, { fields: [eventoCheckins.ticketId], references: [eventoIngressos.id] }),
   session: one(eventoSessoes, { fields: [eventoCheckins.sessionId], references: [eventoSessoes.id] }),
   operator: one(users, { fields: [eventoCheckins.checkedInBy], references: [users.id] }),
+  undoneBy: one(users, { fields: [eventoCheckins.desfeitoPor], references: [users.id] }),
 }));
 
 export const eventoTransferenciasRelations = relations(eventoTransferencias, ({ one }) => ({
