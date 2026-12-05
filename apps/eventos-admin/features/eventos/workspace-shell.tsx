@@ -56,6 +56,7 @@ export function WorkspaceShell({ eventId, children, readiness, lastSavedAt, save
       items.push({ key: "alunas", label: "Alunas convidadas", href: `/eventos/${eventId}/alunas`, state: "NAO_INICIADO", semEstado: true });
       items.push({ key: "pedidos", label: "Pedidos", href: `/eventos/${eventId}/pedidos`, state: "NAO_INICIADO", semEstado: true });
       items.push({ key: "relatorios", label: "Relatórios", href: `/eventos/${eventId}/relatorios`, state: "NAO_INICIADO", semEstado: true });
+      items.push({ key: "check-in", label: "Check-in", href: `/check-in/${eventId}`, state: "NAO_INICIADO", semEstado: true });
     }
   }
   const pending = normalized.find((item) => item.state === "BLOQUEADOR" && item.message);

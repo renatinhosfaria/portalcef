@@ -122,6 +122,15 @@ describe("itens do mapa e cortesias na navegação", () => {
     expect(textos(itens[nomes.indexOf("Relatórios")])).toEqual(["Relatórios"]);
   });
 
+  it("mostra Check-in logo depois de Relatórios, sem rótulo de estado, apontando para /check-in/evt-1", () => {
+    const html = renderizar(readiness.items);
+    const itens = rotulos(html);
+    const nomes = itens.map((li) => textos(li)[0]);
+    expect(nomes.indexOf("Check-in")).toBe(nomes.indexOf("Relatórios") + 1);
+    expect(textos(itens[nomes.indexOf("Check-in")])).toEqual(["Check-in"]);
+    expect(html).toContain('href="/check-in/evt-1"');
+  });
+
   it("Inventário também não mostra rótulo de estado do mapa", () => {
     const itens = rotulos(renderizar([{ key: "MAPA_CONFIRMADO", label: "Mapa", state: "BLOQUEADOR", message: "Confirme o mapa" }]));
     const inventario = itens.find((li) => textos(li)[0] === "Inventário")!;
