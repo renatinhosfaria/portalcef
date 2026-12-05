@@ -23,6 +23,7 @@ import { UltimasEntradas } from "./ultimas-entradas";
 
 const DURACAO_SUCESSO_MS = 1500;
 const MSG_SEM_ACESSO = "Você não tem acesso ao check-in deste evento.";
+const MSG_DESFAZER_FALHOU = "Não foi possível desfazer. Tente de novo.";
 const MSG_NUMERO_INVALIDO = "Número inválido: são 8 letras e números";
 
 type CartaoAberto = { cartao: CartaoCheckin; codigo: string | null };
@@ -46,6 +47,8 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   const ocupadoRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montadoRef = useRef(true);
+  // Sessão aberta agora (null no seletor): resultados de outra sessão são descartados.
+  const sessaoRef = useRef<string | null>(null);
 
   useEffect(() => {
     montadoRef.current = true;
@@ -54,6 +57,11 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
+
+  function escolherSessao(id: string | null) {
+    sessaoRef.current = id;
+    setSessaoId(id);
+  }
 
   function abrirCartao(novo: CartaoAberto | null) {
     abertoRef.current = novo;
@@ -67,7 +75,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
         const resposta = await listarSessoesCheckin(eventId);
         if (!montadoRef.current) return;
         setSessoes(resposta.sessoes);
-        if (escolher) setSessaoId(escolherSessaoInicial(resposta.sessoes, new Date()));
+        if (escolher) escolherSessao(escolherSessaoInicial(resposta.sessoes, new Date()));
       } catch (erro) {
         if (!montadoRef.current) return;
         const classe = classificarErroCheckin(erro);
@@ -87,7 +95,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     async (sessao: string) => {
       try {
         const lista = await listarMinhasEntradas(eventId, sessao);
-        if (montadoRef.current) setEntradas(lista);
+        if (montadoRef.current && sessaoRef.current === sessao) setEntradas(lista);
       } catch (erro) {
         if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
       }
@@ -107,11 +115,14 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   function voltarAoSeletor() {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
+    ocupadoRef.current = false;
+    setConsultando(false);
+    setEnviando(false);
     abrirCartao(null);
     setSucesso(false);
     setErroCartao(null);
     setErroNumero(null);
-    setSessaoId(null);
+    escolherSessao(null);
     void carregarSessoes(false);
   }
 
@@ -130,22 +141,25 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setConsultando(true);
     try {
       const cartao = await consultarIngresso(eventId, { sessaoId: sessao, ...entrada });
-      if (!montadoRef.current) return;
+      if (!montadoRef.current || sessaoRef.current !== sessao) return;
       setErroNumero(null);
       setErroCartao(null);
       if ("numero" in entrada) setNumero("");
       abrirCartao({ cartao, codigo: "qr" in entrada ? entrada.qr : null });
       if (cartao.situacao !== "VALIDO") tocarBipe("erro");
     } catch (erro) {
-      if (!montadoRef.current) return;
+      if (!montadoRef.current || sessaoRef.current !== sessao) return;
       const mensagem = tratarErro(erro);
       if (mensagem) {
         if (abertoRef.current) setErroCartao(mensagem);
         else setErroNumero(mensagem);
       }
     } finally {
-      ocupadoRef.current = false;
-      if (montadoRef.current) setConsultando(false);
+      // Se a sessão mudou, `voltarAoSeletor` já liberou as travas (e outra operação pode ter começado).
+      if (montadoRef.current && sessaoRef.current === sessao) {
+        ocupadoRef.current = false;
+        setConsultando(false);
+      }
     }
   }
 
@@ -157,7 +171,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
 
   function enviarNumero(evento: React.FormEvent) {
     evento.preventDefault();
-    if (!sessaoId || ocupadoRef.current) return;
+    if (!sessaoId || ocupadoRef.current || consultando || enviando || sucesso) return;
     const normalizado = normalizarNumeroIngresso(numero);
     if (!normalizado) {
       setErroNumero(MSG_NUMERO_INVALIDO);
@@ -182,7 +196,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setErroCartao(null);
     try {
       const resposta = await chamar(sessaoId, ingressoId);
-      if (!montadoRef.current) return;
+      if (!montadoRef.current || sessaoRef.current !== sessaoId) return;
       tocarBipe("sucesso");
       setSucesso(true);
       atualizarContagem(sessaoId, resposta.contagem);
@@ -193,7 +207,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
         fecharCartao();
       }, DURACAO_SUCESSO_MS);
     } catch (erro) {
-      if (!montadoRef.current) return;
+      if (!montadoRef.current || sessaoRef.current !== sessaoId) return;
       const classe = classificarErroCheckin(erro);
       if (classe.tipo === "CONFLITO") {
         abrirCartao({ cartao: classe.cartao, codigo: atual.codigo });
@@ -203,23 +217,38 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
         if (mensagem) setErroCartao(mensagem);
       }
     } finally {
-      ocupadoRef.current = false;
-      if (montadoRef.current) setEnviando(false);
+      if (montadoRef.current && sessaoRef.current === sessaoId) {
+        ocupadoRef.current = false;
+        setEnviando(false);
+      }
     }
   }
 
   async function desfazer(entrada: EntradaCheckinResumo) {
-    if (!sessaoId) return;
+    const sessao = sessaoId;
+    if (!sessao) return;
     try {
       const { contagem } = await desfazerEntrada(eventId, entrada.id);
-      if (!montadoRef.current) return;
-      atualizarContagem(sessaoId, contagem);
-      await recarregarEntradas(sessaoId);
+      if (!montadoRef.current || sessaoRef.current !== sessao) return;
+      atualizarContagem(sessao, contagem);
+      await recarregarEntradas(sessao);
     } catch (erro) {
+      if (!montadoRef.current || sessaoRef.current !== sessao) return;
       const classe = classificarErroCheckin(erro);
-      if (classe.tipo === "SEM_ACESSO") throw new Error(MSG_SEM_ACESSO);
-      const mensagem = tratarErro(erro);
-      if (mensagem) throw new Error(mensagem);
+      switch (classe.tipo) {
+        case "LOGIN":
+          window.location.reload();
+          return;
+        case "SESSAO_INDISPONIVEL":
+          voltarAoSeletor();
+          return;
+        case "SEM_ACESSO":
+          throw new Error(MSG_SEM_ACESSO);
+        case "MENSAGEM":
+          throw new Error(classe.mensagem);
+        default:
+          throw new Error(MSG_DESFAZER_FALHOU);
+      }
     }
   }
 
@@ -245,7 +274,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     }
     if (!sessoes) return <p className="text-base text-slate-600">Carregando…</p>;
     if (sessoes.length === 0) return <p className="text-base text-slate-900">Nenhuma sessão disponível para check-in.</p>;
-    if (!sessao) return <SeletorSessao sessoes={sessoes} aoEscolher={setSessaoId} />;
+    if (!sessao) return <SeletorSessao sessoes={sessoes} aoEscolher={escolherSessao} />;
 
     return (
       <div className="space-y-4">
@@ -301,7 +330,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
             />
             <button
               type="submit"
-              disabled={consultando}
+              disabled={consultando || enviando || sucesso}
               className="min-h-12 rounded-lg bg-slate-900 px-4 text-base font-semibold text-white disabled:opacity-50"
             >
               Buscar

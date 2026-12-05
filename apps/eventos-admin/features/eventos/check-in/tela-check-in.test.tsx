@@ -271,3 +271,76 @@ describe("TelaCheckIn", () => {
     expect(screen.getByRole("alert").textContent).toBe("Desfaça antes a reentrada");
   });
 });
+
+describe("TelaCheckIn - correção 1/5", () => {
+  const DUAS = [
+    sessao("s1", "2030-01-05T22:00:00Z", "2030-01-06T01:00:00Z", 0, 10),
+    sessao("s2", "2030-01-06T19:00:00Z", "2030-01-06T22:00:00Z", 4, 20),
+  ];
+
+  it("consulta que volta depois de trocar de sessão não abre cartão", async () => {
+    let resolver!: (c: CartaoCheckin) => void;
+    mocks.consultarIngresso.mockReturnValue(new Promise<CartaoCheckin>((r) => (resolver = r)));
+    await montar(DUAS);
+    fireEvent.click(screen.getByRole("button", { name: /Sábado 05\/01/ }));
+    await act(async () => {});
+    await lerQr("QR-1");
+    fireEvent.click(screen.getByRole("button", { name: "trocar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Domingo 06\/01/ }));
+    await act(async () => {});
+    await act(async () => resolver(cartaoValido));
+    expect(screen.queryByText("Ingresso válido")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar entrada" })).toBeNull();
+    expect(mocks.confirmarEntrada).not.toHaveBeenCalled();
+  });
+
+  it("lista da sessão anterior que chega tarde não substitui a da atual", async () => {
+    let resolverS1!: (l: EntradaCheckinResumo[]) => void;
+    mocks.listarMinhasEntradas.mockImplementation((_e, sessaoId) =>
+      sessaoId === "s1"
+        ? new Promise<EntradaCheckinResumo[]>((r) => (resolverS1 = r))
+        : Promise.resolve([{ ...entrada, id: "c2", participantName: "Gabriela Lima" }]),
+    );
+    await montar(DUAS);
+    fireEvent.click(screen.getByRole("button", { name: /Sábado 05\/01/ }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "trocar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Domingo 06\/01/ }));
+    await act(async () => {});
+    await act(async () => resolverS1([{ ...entrada, participantName: "Antiga Silva" }]));
+    expect(screen.getByText("Gabriela Lima")).toBeTruthy();
+    expect(screen.queryByText("Antiga Silva")).toBeNull();
+  });
+
+  it("durante Entrada registrada o Buscar fica desabilitado e o número não é enviado", async () => {
+    await montar();
+    await lerQr("QR-1");
+    mocks.confirmarEntrada.mockResolvedValue({ checkinId: "c1", cartao: cartaoValido, contagem: { entraram: 2, total: 3 } });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar entrada" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("Entrada registrada")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Buscar" }) as HTMLButtonElement).disabled).toBe(true);
+    mocks.consultarIngresso.mockClear();
+    const campo = screen.getByLabelText("Digitar número do ingresso");
+    fireEvent.change(campo, { target: { value: "K7Q482MX" } });
+    fireEvent.submit(campo.closest("form")!);
+    await act(async () => {});
+    expect(mocks.consultarIngresso).not.toHaveBeenCalled();
+  });
+
+  it("desfazer com erro de classe inesperada mostra aviso genérico na linha", async () => {
+    mocks.listarMinhasEntradas.mockResolvedValue([entrada]);
+    await montar();
+    const erro = new ErroApiMapa("A situação mudou");
+    erro.code = "CHECKIN_SITUACAO_MUDOU";
+    erro.details = { cartao: cartaoValido };
+    mocks.desfazerEntrada.mockRejectedValue(erro);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sim, desfazer" }));
+    await act(async () => {});
+    expect(screen.getByRole("alert").textContent).toBe("Não foi possível desfazer. Tente de novo.");
+  });
+});
