@@ -22,9 +22,11 @@ import { EventosPedidosAdminController } from "./eventos-pedidos-admin.controlle
 import { EventosPedidosAdminService } from "./eventos-pedidos-admin.service";
 import { EventosRelatoriosController } from "./eventos-relatorios.controller";
 import { EventosRelatoriosService } from "./eventos-relatorios.service";
+import { EventosCheckinController } from "./eventos-checkin.controller";
+import { EventosCheckinService } from "./eventos-checkin.service";
 import { EventosExpirationJob } from "./jobs/eventos-expiration.job";
 import { EventosTaxasStripeService } from "./eventos-taxas-stripe.service";
 import { EventosTaxasStripeJob } from "./jobs/eventos-taxas-stripe.job";
 import { PaymentsModule } from "../payments/payments.module";
-@Module({ imports: [AuthModule, DatabaseModule, StorageModule.forRoot(), forwardRef(() => PaymentsModule)], controllers: [EventosAdminController, EventosPublicController, MapasController, EventosCortesiasController, EventosAlunasController, EventosPedidosAdminController, EventosRelatoriosController], providers: [EventosRulesService, EventosService, EventosReadinessService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, EventosCortesiasService, EventosAlunasService, EventosPedidosAdminService, EventosRelatoriosService, EventosExpirationJob, EventosTaxasStripeService, EventosTaxasStripeJob, MapasService, GeradorMapaPdf], exports: [EventosRulesService, EventosService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, MapasService] })
+@Module({ imports: [AuthModule, DatabaseModule, StorageModule.forRoot(), forwardRef(() => PaymentsModule)], controllers: [EventosAdminController, EventosPublicController, MapasController, EventosCortesiasController, EventosAlunasController, EventosPedidosAdminController, EventosRelatoriosController, EventosCheckinController], providers: [EventosRulesService, EventosService, EventosReadinessService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, EventosCortesiasService, EventosAlunasService, EventosPedidosAdminService, EventosRelatoriosService, EventosCheckinService, EventosExpirationJob, EventosTaxasStripeService, EventosTaxasStripeJob, MapasService, GeradorMapaPdf], exports: [EventosRulesService, EventosService, EventosPublicSalesService, EventosPagamentosService, EventosConfirmacaoService, EventosCuponsService, MapasService] })
 export class EventosModule {}

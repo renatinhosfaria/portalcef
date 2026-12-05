@@ -1,20 +1,12 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
 import { corrigirContatoPedidoSchema } from "@essencia/shared/schemas";
-import type { ZodTypeAny, z } from "zod";
 import { AuthGuard } from "../../common/guards/auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { ExactRoles, Roles } from "../../common/decorators/roles.decorator";
 import { EVENTOS_ADMIN_ROLES } from "./eventos.constants";
 import { EventosPedidosAdminService } from "./eventos-pedidos-admin.service";
-
-function validar<S extends ZodTypeAny>(schema: S, corpo: unknown): z.infer<S> {
-  const parsed = schema.safeParse(corpo);
-  if (!parsed.success) {
-    throw new BadRequestException({ code: "VALIDATION_ERROR", message: "Dados inválidos", details: parsed.error.flatten() });
-  }
-  return parsed.data;
-}
+import { validar } from "./validar-corpo";
 
 /** Aba "Pedidos" do painel: pedidos pagos, voucher em PDF e correção de contato. */
 @Controller("eventos/admin/:id")
