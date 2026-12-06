@@ -2,6 +2,7 @@
 
 import { Menu, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@essencia/ui/components/button";
 
@@ -68,8 +69,11 @@ export function MobileDrawer({ children, title, className }: MobileDrawerProps) 
         <Menu className="w-6 h-6 text-slate-600" />
       </Button>
 
-      {aberto && (
-        <div className="fixed inset-0 z-50 sm:hidden" aria-label="Navegação móvel">
+      {/* Portal para o body: a barra do topo do Shell tem backdrop-blur (que faz o "fixed"
+          da gaveta ficar com a altura da barra) e sticky z-10 (que deixa o <main> pintar por
+          cima). Só abre depois de um clique, então document existe e não há hidratação. */}
+      {aberto && createPortal(
+        <div className="fixed inset-0 z-50 lg:hidden" aria-label="Navegação móvel">
           <button
             type="button"
             className="absolute inset-0 bg-slate-900/40"
@@ -102,7 +106,8 @@ export function MobileDrawer({ children, title, className }: MobileDrawerProps) 
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
