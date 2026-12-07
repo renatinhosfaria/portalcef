@@ -1,7 +1,7 @@
 # Entradas na portaria no relatório de vendas do evento — Design
 
 **Data:** 2026-12-07
-**Status:** aprovado em 2026-12-07, aguardando plano de implementação
+**Status:** implementado em 2026-12-07 na branch `feat/eventos-relatorio-entradas`
 **Contexto:** depois que o link da portaria entrou em produção, o Renato perguntou em qual relatório os check-ins aparecem. Hoje nenhum relatório mostra as entradas.
 
 ## Intenção
