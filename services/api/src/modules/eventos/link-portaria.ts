@@ -20,7 +20,8 @@ export function gerarCodigoPortaria(linkId: string): string {
 
 /**
  * Confere o código enviado pela portaria e devolve o linkId quando a assinatura confere.
- * Devolve null para qualquer entrada que não seja um código válido, sem lançar erro.
+ * Devolve null para entrada inválida (inclusive texto com mais de 200 caracteres brutos),
+ * sem lançar erro por isso. A ausência de EVENTOS_QR_SECRET continua lançando.
  */
 export function lerCodigoPortaria(codigo: string): string | null {
   if (codigo.length > TAMANHO_MAXIMO_CODIGO) return null;

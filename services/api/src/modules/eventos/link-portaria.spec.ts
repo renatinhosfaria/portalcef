@@ -49,8 +49,15 @@ describe("código assinado do link da portaria", () => {
     expect(lerCodigoPortaria(conteudo)).toBeNull();
   });
 
-  it("devolve null para lixo longo, sem calcular o HMAC", () => {
+  it("devolve null para texto enorme sem ponto", () => {
     expect(lerCodigoPortaria("x".repeat(5000))).toBeNull();
+  });
+
+  it("devolve null quando o texto bruto passa de 200 caracteres, mesmo que o código sem espaços seja válido", () => {
+    // Sem a guarda de tamanho, o trim tornaria este código válido e a função devolveria ID.
+    const entrada = " ".repeat(200) + gerarCodigoPortaria(ID);
+
+    expect(lerCodigoPortaria(entrada)).toBeNull();
   });
 
   it("devolve null quando a assinatura usa a chave do QR direto, sem o rótulo do link", () => {
