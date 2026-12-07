@@ -1,7 +1,7 @@
 # Link da portaria: check-in sem login no Portal — Design
 
 **Data:** 2026-12-07
-**Status:** desenho aprovado pelo Renato em 2026-12-07; spec aguardando revisão
+**Status:** implementado em 2026-12-07 na branch `feat/eventos-link-portaria`
 **Contexto:** a escola pediu que o check-in do evento possa ser feito por pessoas que não têm acesso ao Portal CEF. A equipe da porta recebe um link avulso, abre no celular e faz o check-in sem login.
 
 ## Intenção
