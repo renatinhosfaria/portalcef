@@ -7,6 +7,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { ExactRoles, Roles } from "../../common/decorators/roles.decorator";
 import { EVENTOS_ADMIN_ROLES } from "./eventos.constants";
 import { EventosCheckinService } from "./eventos-checkin.service";
+import { EventosLinkPortariaService } from "./eventos-link-portaria.service";
 import { validar } from "./validar-corpo";
 
 const uuidSchema = z.string().uuid();
@@ -17,7 +18,7 @@ const uuidSchema = z.string().uuid();
 @ExactRoles()
 @Roles(...EVENTOS_ADMIN_ROLES)
 export class EventosCheckinController {
-  constructor(private readonly service: EventosCheckinService) {}
+  constructor(private readonly service: EventosCheckinService, private readonly links: EventosLinkPortariaService) {}
 
   @Get("sessoes")
   sessoes(@Param("id") id: string, @CurrentUser() actor: any) { return this.service.sessoes(id, { tipo: "USUARIO", actor }); }
@@ -50,4 +51,15 @@ export class EventosCheckinController {
   minhasEntradas(@Param("id") id: string, @Query("sessaoId") sessaoId: string, @CurrentUser() actor: any) {
     return this.service.minhasEntradas(id, validar(uuidSchema, sessaoId), { tipo: "USUARIO", actor });
   }
+
+  @Get("link")
+  linkAtual(@Param("id") id: string, @CurrentUser() actor: any) { return this.links.atual(id, actor); }
+
+  @Post("link")
+  @HttpCode(200)
+  linkGerar(@Param("id") id: string, @CurrentUser() actor: any) { return this.links.gerar(id, actor); }
+
+  @Post("link/desativar")
+  @HttpCode(200)
+  linkDesativar(@Param("id") id: string, @CurrentUser() actor: any) { return this.links.desativar(id, actor); }
 }

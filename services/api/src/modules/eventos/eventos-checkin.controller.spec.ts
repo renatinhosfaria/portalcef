@@ -18,7 +18,12 @@ function criar() {
     desfazer: jest.fn().mockResolvedValue({ contagem: {} }),
     minhasEntradas: jest.fn().mockResolvedValue([]),
   };
-  return { service, controller: new EventosCheckinController(service as any) };
+  const links = {
+    atual: jest.fn().mockResolvedValue({ ativo: true }),
+    gerar: jest.fn().mockResolvedValue({ ativo: true }),
+    desativar: jest.fn().mockResolvedValue({ ativo: false }),
+  };
+  return { service, links, controller: new EventosCheckinController(service as any, links as any) };
 }
 
 async function erroDe(promessa: Promise<unknown>) {
@@ -44,6 +49,22 @@ describe("EventosCheckinController", () => {
     expect(rota("reentrada")).toEqual([1, "reentrada"]);
     expect(rota("desfazer")).toEqual([1, "entradas/:checkinId/desfazer"]);
     expect(rota("minhasEntradas")).toEqual([0, "minhas-entradas"]);
+    expect(rota("linkAtual")).toEqual([0, "link"]);
+    expect(rota("linkGerar")).toEqual([1, "link"]);
+    expect(rota("linkDesativar")).toEqual([1, "link/desativar"]);
+  });
+
+  it("repassa (id, actor) nas rotas do link e responde 200 nos POST", async () => {
+    const { controller, links } = criar();
+    const proto = EventosCheckinController.prototype as any;
+    expect(Reflect.getMetadata("__httpCode__", proto.linkGerar)).toBe(200);
+    expect(Reflect.getMetadata("__httpCode__", proto.linkDesativar)).toBe(200);
+    await controller.linkAtual("e1", ator);
+    await controller.linkGerar("e1", ator);
+    await controller.linkDesativar("e1", ator);
+    expect(links.atual).toHaveBeenCalledWith("e1", ator);
+    expect(links.gerar).toHaveBeenCalledWith("e1", ator);
+    expect(links.desativar).toHaveBeenCalledWith("e1", ator);
   });
 
   it("responde 200 nos POST", () => {
