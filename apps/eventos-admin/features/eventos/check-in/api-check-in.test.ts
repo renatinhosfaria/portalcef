@@ -181,6 +181,18 @@ describe("prazo das chamadas", () => {
 describe("classificarErroCheckin", () => {
   const cartao = { situacao: "JA_ENTROU" } as unknown as CartaoCheckin;
 
+  it("link da portaria inválido ou encerrado vira LINK_ENCERRADO", () => {
+    expect(classificarErroCheckin(erroApi("x", "LINK_PORTARIA_INVALIDO"))).toEqual({ tipo: "LINK_ENCERRADO" });
+    expect(classificarErroCheckin(erroApi("x", "LINK_PORTARIA_ENCERRADO"))).toEqual({ tipo: "LINK_ENCERRADO" });
+  });
+
+  it("429 do throttler vira mensagem fixa", () => {
+    expect(classificarErroCheckin(erroApi("x", "TOO_MANY_REQUESTS"))).toEqual({
+      tipo: "MENSAGEM",
+      mensagem: "Muitas leituras seguidas. Espere alguns segundos.",
+    });
+  });
+
   it("conflito com o cartão atual", () => {
     expect(classificarErroCheckin(erroApi("mudou", "CHECKIN_SITUACAO_MUDOU", { cartao }))).toEqual({ tipo: "CONFLITO", cartao });
   });

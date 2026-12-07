@@ -5,6 +5,7 @@ import { ErroApiMapa } from "../conferencia/api-mapas";
 
 const JSON_HEADERS = { "content-type": "application/json" };
 const MENSAGEM_SEM_CONEXAO = "Sem conexão. Tente de novo.";
+const MENSAGEM_MUITAS_LEITURAS = "Muitas leituras seguidas. Espere alguns segundos.";
 
 /** Prazo de cada chamada: com a rede travada, a chamada desiste e a tela mostra "Sem conexão". */
 export const PRAZO_CHECKIN_MS = 10000;
@@ -22,7 +23,7 @@ function sinalComPrazo(): AbortSignal {
  * Se o prazo estourar depois dos headers, a leitura do corpo falha e `respostaApi` devolveria `{}` como sucesso;
  * por isso, um sinal abortado sempre vira erro.
  */
-async function buscarComPrazo<T>(url: string, init?: RequestInit): Promise<T> {
+export async function buscarComPrazo<T>(url: string, init?: RequestInit): Promise<T> {
   const sinal = sinalComPrazo();
   const resultado = await buscar<T>(url, { ...init, signal: sinal });
   if (sinal.aborted) throw sinal.reason;
@@ -66,6 +67,7 @@ export type ErroCheckin =
   | { tipo: "SESSAO_INDISPONIVEL" }
   | { tipo: "LOGIN" }
   | { tipo: "SEM_ACESSO" }
+  | { tipo: "LINK_ENCERRADO" }
   | { tipo: "MENSAGEM"; mensagem: string };
 
 /** Traduz o erro da API (ou da rede) no que a tela do check-in deve fazer. */
@@ -83,6 +85,11 @@ export function classificarErroCheckin(erro: unknown): ErroCheckin {
       return { tipo: "SESSAO_INDISPONIVEL" };
     case "UNAUTHORIZED":
       return { tipo: "LOGIN" };
+    case "LINK_PORTARIA_INVALIDO":
+    case "LINK_PORTARIA_ENCERRADO":
+      return { tipo: "LINK_ENCERRADO" };
+    case "TOO_MANY_REQUESTS":
+      return { tipo: "MENSAGEM", mensagem: MENSAGEM_MUITAS_LEITURAS };
     case "FORBIDDEN":
       return { tipo: "SEM_ACESSO" };
     default:
