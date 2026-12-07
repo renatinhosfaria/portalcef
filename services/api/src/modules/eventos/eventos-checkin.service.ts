@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   and,
   asc,
@@ -40,6 +40,14 @@ import { lerTokenIngresso } from "./token-ingresso";
 
 type DbTransaction = Parameters<Database["transaction"]>[0] extends (tx: infer T) => unknown ? T : never;
 
+/** Quem opera o check-in: uma pessoa logada no painel ou o link da portaria, de um celular. */
+export type OperadorCheckin =
+  | { tipo: "USUARIO"; actor: EventoActor }
+  | { tipo: "LINK"; linkId: string; aparelho: string };
+
+/** Nome mostrado nas entradas feitas pelo link, que não têm usuário. */
+export const ROTULO_LINK_PORTARIA = "Link da portaria";
+
 /** Resultados de evento_checkins que contam como entrada. */
 const RESULTADOS_ENTRADA = ["VALIDO", "REENTRADA"] as const;
 
@@ -66,9 +74,9 @@ export class EventosCheckinService {
   }
 
   /** Sessões aceitas no check-in, em ordem de início, com a contagem de cada uma. */
-  async sessoes(eventId: string, actor: EventoActor): Promise<SessoesCheckin> {
+  async sessoes(eventId: string, operador: OperadorCheckin): Promise<SessoesCheckin> {
     const db = this.db;
-    const evento = await this.carregarEvento(db, eventId, actor);
+    const evento = await this.carregarEvento(db, eventId, operador);
     const [sessoes, contagens]: [any[], any[]] = await Promise.all([
       db
         .select({ id: eventoSessoes.id, startsAt: eventoSessoes.startsAt, endsAt: eventoSessoes.endsAt, status: eventoSessoes.status })
@@ -91,9 +99,9 @@ export class EventosCheckinService {
   }
 
   /** Só lê: localiza o ingresso pelo QR ou pelo número e devolve o cartão com a situação. */
-  async consultar(eventId: string, input: ConsultarCheckinInput, actor: EventoActor): Promise<CartaoCheckin> {
+  async consultar(eventId: string, input: ConsultarCheckinInput, operador: OperadorCheckin): Promise<CartaoCheckin> {
     const db = this.db;
-    await this.carregarEvento(db, eventId, actor);
+    await this.carregarEvento(db, eventId, operador);
     await this.sessaoAceita(db, eventId, input.sessaoId);
     const origemBusca = input.qr !== undefined ? "QR" : "NUMERO";
     const ingressoId = await this.localizarIngresso(db, input);
@@ -101,26 +109,26 @@ export class EventosCheckinService {
   }
 
   /** Primeira entrada: exige a situação VALIDO, marca o ingresso USADO e grava a entrada VALIDO. */
-  async confirmar(eventId: string, input: ConfirmarCheckinInput, actor: EventoActor): Promise<RespostaEntradaCheckin> {
+  async confirmar(eventId: string, input: ConfirmarCheckinInput, operador: OperadorCheckin): Promise<RespostaEntradaCheckin> {
     return this.db.transaction(async (tx: DbTransaction) => {
-      const cartao = await this.travarEReclassificar(tx, eventId, input, actor);
+      const cartao = await this.travarEReclassificar(tx, eventId, input, operador);
       if (cartao.situacao !== "VALIDO") throw situacaoMudou(cartao);
       const agora = new Date();
       await tx
         .update(eventoIngressos)
         .set({ status: "USADO", usedAt: agora, updatedAt: agora })
         .where(eq(eventoIngressos.id, input.ingressoId));
-      const checkinId = await this.gravarEntrada(tx, input, "VALIDO", null, agora, actor);
+      const checkinId = await this.gravarEntrada(tx, input, "VALIDO", null, agora, operador);
       return this.respostaEntrada(tx, eventId, input, checkinId);
     });
   }
 
   /** Entrada liberada de novo: exige a situação JA_UTILIZADO e grava REENTRADA com o motivo. O ingresso não muda. */
-  async reentrada(eventId: string, input: ReentradaCheckinInput, actor: EventoActor): Promise<RespostaEntradaCheckin> {
+  async reentrada(eventId: string, input: ReentradaCheckinInput, operador: OperadorCheckin): Promise<RespostaEntradaCheckin> {
     return this.db.transaction(async (tx: DbTransaction) => {
-      const cartao = await this.travarEReclassificar(tx, eventId, input, actor);
+      const cartao = await this.travarEReclassificar(tx, eventId, input, operador);
       if (cartao.situacao !== "JA_UTILIZADO") throw situacaoMudou(cartao);
-      const checkinId = await this.gravarEntrada(tx, input, "REENTRADA", input.motivo, new Date(), actor);
+      const checkinId = await this.gravarEntrada(tx, input, "REENTRADA", input.motivo, new Date(), operador);
       return this.respostaEntrada(tx, eventId, input, checkinId);
     });
   }
@@ -129,9 +137,9 @@ export class EventosCheckinService {
    * Marca a entrada como desfeita; nenhuma linha é apagada. Desfazer uma entrada VALIDO devolve o
    * ingresso a EMITIDO só se ele ainda estiver USADO: um ingresso cancelado nesse meio-tempo continua cancelado.
    */
-  async desfazer(eventId: string, checkinId: string, actor: EventoActor): Promise<{ contagem: ContagemCheckin }> {
+  async desfazer(eventId: string, checkinId: string, operador: OperadorCheckin): Promise<{ contagem: ContagemCheckin }> {
     return this.db.transaction(async (tx: DbTransaction) => {
-      await this.carregarEvento(tx, eventId, actor);
+      await this.carregarEvento(tx, eventId, operador);
       // Leitura sem trava só para achar o ingresso (ticket_id não muda). As travas seguem a ordem
       // de confirmar e reentrada, ingresso e depois entrada, e a entrada é relida já travada.
       const [previa] = await tx
@@ -158,11 +166,16 @@ export class EventosCheckinService {
           result: eventoCheckins.result,
           checkedInAt: eventoCheckins.checkedInAt,
           desfeitoEm: eventoCheckins.desfeitoEm,
+          linkId: eventoCheckins.linkId,
+          aparelho: eventoCheckins.aparelho,
         })
         .from(eventoCheckins)
         .where(eq(eventoCheckins.id, checkinId))
         .for("update");
       if (!ingresso || !entrada) throw entradaNaoEncontrada();
+      if (operador.tipo === "LINK" && (entrada.linkId !== operador.linkId || entrada.aparelho !== operador.aparelho)) {
+        throw new ForbiddenException({ code: "CHECKIN_DE_OUTRO_APARELHO", message: "Esta entrada não foi feita neste celular." });
+      }
       if (entrada.desfeitoEm) {
         throw new ConflictException({ code: "CHECKIN_JA_DESFEITO", message: "Esta entrada já foi desfeita" });
       }
@@ -188,7 +201,11 @@ export class EventosCheckinService {
       const agora = new Date();
       await tx
         .update(eventoCheckins)
-        .set({ desfeitoEm: agora, desfeitoPor: actor.userId, updatedAt: agora })
+        .set({
+          desfeitoEm: agora,
+          ...(operador.tipo === "USUARIO" ? { desfeitoPor: operador.actor.userId } : { desfeitoPorLinkId: operador.linkId }),
+          updatedAt: agora,
+        })
         .where(eq(eventoCheckins.id, checkinId));
       if (entrada.result === "VALIDO" && ingresso.status === "USADO") {
         await tx
@@ -200,10 +217,10 @@ export class EventosCheckinService {
     });
   }
 
-  /** Últimas entradas ativas (não desfeitas) da sessão registradas por quem está logado, da mais recente para a mais antiga. */
-  async minhasEntradas(eventId: string, sessaoId: string, actor: EventoActor): Promise<EntradaCheckinResumo[]> {
+  /** Últimas entradas ativas (não desfeitas) da sessão registradas pelo operador (usuário logado, ou link e celular), da mais recente para a mais antiga. */
+  async minhasEntradas(eventId: string, sessaoId: string, operador: OperadorCheckin): Promise<EntradaCheckinResumo[]> {
     const db = this.db;
-    await this.carregarEvento(db, eventId, actor);
+    await this.carregarEvento(db, eventId, operador);
     await this.sessaoAceita(db, eventId, sessaoId);
     // O filtro de resultado só deixa passar VALIDO e REENTRADA.
     const linhas: Array<Omit<EntradaCheckinResumo, "em" | "participantName"> & { em: Date; participantName: string | null }> = await db
@@ -224,7 +241,9 @@ export class EventosCheckinService {
       .where(
         and(
           eq(eventoCheckins.sessionId, sessaoId),
-          eq(eventoCheckins.checkedInBy, actor.userId),
+          operador.tipo === "USUARIO"
+            ? eq(eventoCheckins.checkedInBy, operador.actor.userId)
+            : and(eq(eventoCheckins.linkId, operador.linkId), eq(eventoCheckins.aparelho, operador.aparelho)),
           isNull(eventoCheckins.desfeitoEm),
           inArray(eventoCheckins.result, [...RESULTADOS_ENTRADA]),
         ),
@@ -242,13 +261,14 @@ export class EventosCheckinService {
     }));
   }
 
-  protected async carregarEvento(db: any, eventId: string, actor: EventoActor): Promise<{ id: string; title: string }> {
+  protected async carregarEvento(db: any, eventId: string, operador: OperadorCheckin): Promise<{ id: string; title: string }> {
     const [evento] = await db
       .select({ id: eventos.id, title: eventos.title, schoolId: eventos.schoolId })
       .from(eventos)
       .where(eq(eventos.id, eventId));
     if (!evento) throw new NotFoundException({ code: "EVENT_NOT_FOUND", message: "Evento não encontrado" });
-    assertSchoolScope(actor, evento.schoolId);
+    // O link não tem escola: o eventId vem do próprio link, resolvido pelo controller.
+    if (operador.tipo === "USUARIO") assertSchoolScope(operador.actor, evento.schoolId);
     return { id: evento.id, title: evento.title };
   }
 
@@ -347,9 +367,9 @@ export class EventosCheckinService {
     tx: DbTransaction,
     eventId: string,
     input: { sessaoId: string; ingressoId: string },
-    actor: EventoActor,
+    operador: OperadorCheckin,
   ): Promise<CartaoCheckin> {
-    await this.carregarEvento(tx, eventId, actor);
+    await this.carregarEvento(tx, eventId, operador);
     await this.sessaoAceita(tx, eventId, input.sessaoId);
     await tx.select({ id: eventoIngressos.id }).from(eventoIngressos).where(eq(eventoIngressos.id, input.ingressoId)).for("update");
     return this.montarCartao(tx, eventId, input.sessaoId, input.ingressoId, "NUMERO");
@@ -361,11 +381,18 @@ export class EventosCheckinService {
     result: (typeof RESULTADOS_ENTRADA)[number],
     reason: string | null,
     em: Date,
-    actor: EventoActor,
+    operador: OperadorCheckin,
   ): Promise<string> {
     const [entrada] = await tx
       .insert(eventoCheckins)
-      .values({ ticketId: input.ingressoId, sessionId: input.sessaoId, result, reason, checkedInAt: em, checkedInBy: actor.userId })
+      .values({
+        ticketId: input.ingressoId,
+        sessionId: input.sessaoId,
+        result,
+        reason,
+        checkedInAt: em,
+        ...(operador.tipo === "USUARIO" ? { checkedInBy: operador.actor.userId } : { linkId: operador.linkId, aparelho: operador.aparelho }),
+      })
       .returning({ id: eventoCheckins.id });
     return entrada.id;
   }
@@ -440,7 +467,7 @@ export class EventosCheckinService {
     const [entrada] = await db
       .select({ em: eventoCheckins.checkedInAt, tipo: eventoCheckins.result, porNome: users.name })
       .from(eventoCheckins)
-      .innerJoin(users, eq(users.id, eventoCheckins.checkedInBy))
+      .leftJoin(users, eq(users.id, eventoCheckins.checkedInBy))
       .where(
         and(
           eq(eventoCheckins.ticketId, ingressoId),
@@ -451,6 +478,6 @@ export class EventosCheckinService {
       .orderBy(desc(eventoCheckins.checkedInAt), desc(eventoCheckins.createdAt))
       .limit(1);
     if (!entrada) return null;
-    return { em: entrada.em.toISOString(), porNome: entrada.porNome, tipo: entrada.tipo };
+    return { em: entrada.em.toISOString(), porNome: entrada.porNome ?? ROTULO_LINK_PORTARIA, tipo: entrada.tipo };
   }
 }

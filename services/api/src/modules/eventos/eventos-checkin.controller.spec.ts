@@ -53,25 +53,26 @@ describe("EventosCheckinController", () => {
     }
   });
 
-  it("repassa evento, corpo validado e ator ao serviço", async () => {
+  it("repassa evento, corpo validado e operador (usuário) ao serviço", async () => {
     const { controller, service } = criar();
+    const operador = { tipo: "USUARIO", actor: ator };
     await controller.sessoes("e1", ator);
-    expect(service.sessoes).toHaveBeenCalledWith("e1", ator);
+    expect(service.sessoes).toHaveBeenCalledWith("e1", operador);
 
     await controller.consultar("e1", { sessaoId, qr: " abc " }, ator);
-    expect(service.consultar).toHaveBeenCalledWith("e1", { sessaoId, qr: "abc" }, ator);
+    expect(service.consultar).toHaveBeenCalledWith("e1", { sessaoId, qr: "abc" }, operador);
 
     await controller.confirmar("e1", { sessaoId, ingressoId }, ator);
-    expect(service.confirmar).toHaveBeenCalledWith("e1", { sessaoId, ingressoId }, ator);
+    expect(service.confirmar).toHaveBeenCalledWith("e1", { sessaoId, ingressoId }, operador);
 
     await controller.reentrada("e1", { sessaoId, ingressoId, motivo: " saiu e voltou " }, ator);
-    expect(service.reentrada).toHaveBeenCalledWith("e1", { sessaoId, ingressoId, motivo: "saiu e voltou" }, ator);
+    expect(service.reentrada).toHaveBeenCalledWith("e1", { sessaoId, ingressoId, motivo: "saiu e voltou" }, operador);
 
     await controller.desfazer("e1", checkinId, ator);
-    expect(service.desfazer).toHaveBeenCalledWith("e1", checkinId, ator);
+    expect(service.desfazer).toHaveBeenCalledWith("e1", checkinId, operador);
 
     await controller.minhasEntradas("e1", sessaoId, ator);
-    expect(service.minhasEntradas).toHaveBeenCalledWith("e1", sessaoId, ator);
+    expect(service.minhasEntradas).toHaveBeenCalledWith("e1", sessaoId, operador);
   });
 
   it("recusa consulta com qr e número juntos", async () => {

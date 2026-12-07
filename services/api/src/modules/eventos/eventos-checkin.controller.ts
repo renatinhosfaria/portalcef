@@ -20,34 +20,34 @@ export class EventosCheckinController {
   constructor(private readonly service: EventosCheckinService) {}
 
   @Get("sessoes")
-  sessoes(@Param("id") id: string, @CurrentUser() actor: any) { return this.service.sessoes(id, actor); }
+  sessoes(@Param("id") id: string, @CurrentUser() actor: any) { return this.service.sessoes(id, { tipo: "USUARIO", actor }); }
 
   @Post("consultar")
   @HttpCode(200)
   consultar(@Param("id") id: string, @Body() body: unknown, @CurrentUser() actor: any) {
-    return this.service.consultar(id, validar(consultarCheckinSchema, body), actor);
+    return this.service.consultar(id, validar(consultarCheckinSchema, body), { tipo: "USUARIO", actor });
   }
 
   @Post("confirmar")
   @HttpCode(200)
   confirmar(@Param("id") id: string, @Body() body: unknown, @CurrentUser() actor: any) {
-    return this.service.confirmar(id, validar(confirmarCheckinSchema, body), actor);
+    return this.service.confirmar(id, validar(confirmarCheckinSchema, body), { tipo: "USUARIO", actor });
   }
 
   @Post("reentrada")
   @HttpCode(200)
   reentrada(@Param("id") id: string, @Body() body: unknown, @CurrentUser() actor: any) {
-    return this.service.reentrada(id, validar(reentradaCheckinSchema, body), actor);
+    return this.service.reentrada(id, validar(reentradaCheckinSchema, body), { tipo: "USUARIO", actor });
   }
 
   @Post("entradas/:checkinId/desfazer")
   @HttpCode(200)
   desfazer(@Param("id") id: string, @Param("checkinId") checkinId: string, @CurrentUser() actor: any) {
-    return this.service.desfazer(id, validar(uuidSchema, checkinId), actor);
+    return this.service.desfazer(id, validar(uuidSchema, checkinId), { tipo: "USUARIO", actor });
   }
 
   @Get("minhas-entradas")
   minhasEntradas(@Param("id") id: string, @Query("sessaoId") sessaoId: string, @CurrentUser() actor: any) {
-    return this.service.minhasEntradas(id, validar(uuidSchema, sessaoId), actor);
+    return this.service.minhasEntradas(id, validar(uuidSchema, sessaoId), { tipo: "USUARIO", actor });
   }
 }
