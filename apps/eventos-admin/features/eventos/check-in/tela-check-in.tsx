@@ -372,7 +372,7 @@ export function TelaCheckIn(props: PropsTelaCheckIn) {
           </button>
         </div>
 
-        <LeitorQr pausado={!!aberto || enviando || consultando || sucesso} aoLer={aoLer} />
+        <LeitorQr pausado={!!aberto || enviando || consultando || sucesso || quadroAberto} aoLer={aoLer} />
 
         {/* Folha fixa embaixo: o cartão fica ao alcance do polegar sem rolar, e o vídeo continua montado atrás. */}
         {(aberto || consultando) && (
@@ -444,6 +444,9 @@ export function TelaCheckIn(props: PropsTelaCheckIn) {
 
         <UltimasEntradas
           titulo={noPainel ? "Minhas últimas entradas" : "Últimas entradas deste celular"}
+          textoVazio={
+            noPainel ? "Nenhuma entrada registrada por você nesta sessão." : "Nenhuma entrada registrada neste celular nesta sessão."
+          }
           entradas={entradas} aoDesfazer={desfazer} />
       </div>
     );

@@ -706,4 +706,25 @@ describe("TelaCheckIn - modos", () => {
     expect(screen.getByText("Nenhuma sessão disponível para check-in.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sair" })).toBeNull();
   });
+
+  it("painel: com o quadro do link aberto o leitor fica pausado e volta ao fechar", async () => {
+    await montar();
+    expect(screen.getByTestId("leitor").getAttribute("data-pausado")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Link da portaria" }));
+    expect(screen.getByTestId("leitor").getAttribute("data-pausado")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "fechar quadro" }));
+    expect(screen.getByTestId("leitor").getAttribute("data-pausado")).toBe("false");
+  });
+
+  it("portaria: o texto do vazio fala do celular", async () => {
+    const cliente = clienteFalso();
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={vi.fn()} />);
+    await act(async () => {});
+    expect(screen.getByText("Nenhuma entrada registrada neste celular nesta sessão.")).toBeTruthy();
+  });
+
+  it("painel: o texto do vazio continua falando de você", async () => {
+    await montar();
+    expect(screen.getByText("Nenhuma entrada registrada por você nesta sessão.")).toBeTruthy();
+  });
 });

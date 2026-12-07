@@ -210,4 +210,41 @@ describe("QuadroLinkPortaria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(aoFechar).toHaveBeenCalledOnce();
   });
+
+  describe("sessão vencida (UNAUTHORIZED)", () => {
+    function erroSessao(): ErroApiMapa {
+      const erro = new ErroApiMapa("Sessão expirada");
+      erro.code = "UNAUTHORIZED";
+      return erro;
+    }
+    const reload = vi.fn();
+    beforeEach(() => {
+      reload.mockReset();
+      vi.stubGlobal("location", { ...window.location, reload });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("falha ao obter recarrega a página", async () => {
+      vi.mocked(api.obterLinkPortaria).mockRejectedValue(erroSessao());
+      montar();
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
+    it("falha ao gerar recarrega a página", async () => {
+      vi.mocked(api.obterLinkPortaria).mockResolvedValue({ link: null });
+      vi.mocked(api.gerarLinkPortaria).mockRejectedValue(erroSessao());
+      montar();
+      fireEvent.click(await screen.findByRole("button", { name: "Gerar link" }));
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
+    it("falha ao desativar recarrega a página", async () => {
+      vi.mocked(api.obterLinkPortaria).mockResolvedValue({ link: link() });
+      vi.mocked(api.desativarLinkPortaria).mockRejectedValue(erroSessao());
+      montar();
+      fireEvent.click(await screen.findByRole("button", { name: "Desativar link" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sim, desativar" }));
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+  });
 });

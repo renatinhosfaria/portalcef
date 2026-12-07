@@ -8,6 +8,7 @@ describe("página pública da portaria", () => {
     expect(source).toContain("export const metadata");
     expect(source).toContain('title: "Check-in | Essência"');
     expect(source).toContain("robots: { index: false, follow: false }");
+    expect(source).toContain('description: "Check-in na portaria do evento."');
     expect(source).toContain('referrer: "no-referrer"');
   });
 

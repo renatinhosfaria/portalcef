@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LinkPortaria } from "@essencia/shared/types";
+import { ErroApiMapa } from "../conferencia/api-mapas";
 import { desativarLinkPortaria, enderecoLinkPortaria, gerarLinkPortaria, obterLinkPortaria } from "./api-link-portaria";
 import { formatarSessaoCurta } from "./sessoes-check-in";
 
@@ -11,6 +12,13 @@ const BOTAO_SECUNDARIO = `${BOTAO} border border-slate-400 bg-white text-slate-9
 
 type Estado = { tipo: "carregando" } | { tipo: "erro" } | { tipo: "pronto"; link: LinkPortaria | null };
 type Confirmacao = "gerar" | "desativar" | null;
+
+/** Sessão vencida: recarregar leva ao login; tentar de novo nunca resolveria. */
+function sessaoVencida(erro: unknown): boolean {
+  if (!(erro instanceof ErroApiMapa) || erro.code !== "UNAUTHORIZED") return false;
+  window.location.reload();
+  return true;
+}
 
 export function QuadroLinkPortaria({ eventId, aoFechar }: { eventId: string; aoFechar: () => void }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
@@ -25,7 +33,8 @@ export function QuadroLinkPortaria({ eventId, aoFechar }: { eventId: string; aoF
     try {
       const resposta = await obterLinkPortaria(eventId);
       setEstado({ tipo: "pronto", link: resposta.link });
-    } catch {
+    } catch (erro) {
+      if (sessaoVencida(erro)) return;
       setEstado({ tipo: "erro" });
     }
   }, [eventId]);
@@ -42,6 +51,7 @@ export function QuadroLinkPortaria({ eventId, aoFechar }: { eventId: string; aoF
       const resposta = await acao(eventId);
       setEstado({ tipo: "pronto", link: resposta.link });
     } catch (erro) {
+      if (sessaoVencida(erro)) return;
       setAviso(erro instanceof Error ? erro.message : "Não foi possível concluir. Tente de novo.");
     } finally {
       setOcupado(false);
