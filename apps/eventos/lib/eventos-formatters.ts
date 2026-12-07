@@ -41,5 +41,17 @@ export function formatarDataPublica(value: Date | string | null, options: Intl.D
 }
 
 export function rotuloDisponibilidade(value: PublicEventCard["availability"] | PublicEventSession["availability"]): string {
-  return value === "available" ? "Disponível" : value === "sold_out" ? "Esgotado" : "Indisponível";
+  return value === "available" ? "Disponível" : value === "sold_out" ? "Esgotado" : "Vendas encerradas";
+}
+
+/** Selo e aviso da sessão que não está à venda; null quando está. "unavailable" = há lugar, mas fora da janela de vendas. */
+export function situacaoSessaoForaDeVenda(session: Pick<PublicEventSession, "availability" | "salesStartsAt">, agora: Date): { selo: string; aviso: string } | null {
+  if (session.availability === "sold_out") return { selo: "Esgotada", aviso: "Sessão esgotada." };
+  if (session.availability !== "unavailable") return null;
+  const abertura = dataValida(session.salesStartsAt);
+  if (abertura && agora < abertura) {
+    const { day, month } = partesNoFuso(abertura);
+    return { selo: "Vendas em breve", aviso: `As vendas abrem em ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")} às ${hora(abertura)}.` };
+  }
+  return { selo: "Vendas encerradas", aviso: "As vendas para esta sessão foram encerradas." };
 }

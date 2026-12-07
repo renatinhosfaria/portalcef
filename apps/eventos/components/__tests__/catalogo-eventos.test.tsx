@@ -35,7 +35,7 @@ describe("formatadores públicos de eventos", () => {
   it("traduz disponibilidade", () => {
     expect(rotuloDisponibilidade("available")).toBe("Disponível");
     expect(rotuloDisponibilidade("sold_out")).toBe("Esgotado");
-    expect(rotuloDisponibilidade("unavailable")).toBe("Indisponível");
+    expect(rotuloDisponibilidade("unavailable")).toBe("Vendas encerradas");
   });
 });
 
@@ -99,7 +99,7 @@ describe("catálogo público", () => {
     for (const availability of ["sold_out", "unavailable"] as const) {
       const html = renderToStaticMarkup(<EventoCard event={{ ...evento, imageUrl: null, availability }} />);
       expect(html).toContain("Essência Feliz");
-      expect(html).toContain(availability === "sold_out" ? "Esgotado" : "Indisponível");
+      expect(html).toContain(availability === "sold_out" ? "Esgotado" : "Vendas encerradas");
       expect(html).not.toContain("Comprar");
       expect(html).not.toContain('href="/evento/festa-junina"');
     }

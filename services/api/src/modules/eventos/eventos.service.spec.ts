@@ -737,6 +737,7 @@ function publicSessionsDb(selects: unknown[][]) {
   db.select = () => {
     const builder: any = {};
     builder.from = () => builder;
+    builder.innerJoin = () => builder;
     builder.leftJoin = () => builder;
     builder.where = () => {
       const query: any = Promise.resolve(selects[index++] ?? []);
@@ -747,6 +748,47 @@ function publicSessionsDb(selects: unknown[][]) {
   };
   return db;
 }
+
+describe('EventosService disponibilidade pública fora da janela de vendas', () => {
+  const agora = new Date('2026-12-07T22:30:00Z');
+  const sessao = (extra: Record<string, unknown> = {}) => ({
+    id: 's1', eventId: 'e1', startsAt: new Date('2026-12-07T22:00:00Z'), endsAt: new Date('2026-12-08T01:00:00Z'), status: 'PUBLICADA', capacity: 752, mapId: 'm1',
+    salesStartsAt: new Date('2026-10-31T08:51:00Z'), salesEndsAt: new Date('2026-12-07T22:00:00Z'), ...extra,
+  });
+  const aberta = { salesEndsAt: new Date('2026-12-08T22:00:00Z') };
+  const futura = { salesStartsAt: new Date('2026-12-08T12:00:00Z'), salesEndsAt: new Date('2026-12-09T12:00:00Z') };
+
+  it.each([
+    ['venda encerrada com lugar livre', 'unavailable', {}, true],
+    ['venda ainda não aberta com lugar livre', 'unavailable', futura, true],
+    ['venda encerrada sem lugar livre', 'sold_out', {}, false],
+    ['venda aberta sem lugar livre', 'sold_out', aberta, false],
+    ['venda aberta com lugar livre', 'available', aberta, true],
+  ])('sessão com %s fica %s', async (_caso, esperado, extra, disponivel) => {
+    const db = publicSessionsDb([[], [{ session: sessao(extra), location: null, disponivel }]]);
+    const instancia = new EventosService({ db } as any, { validarPublicacao: jest.fn() } as any, undefined, undefined);
+    jest.spyOn(instancia as any, 'getPublicBySlug').mockResolvedValue({ id: 'e1' });
+
+    const [resultado] = await instancia.listarSessoesPublicas('ballet', agora);
+
+    expect(resultado?.availability).toBe(esperado);
+  });
+
+  it.each([
+    ['só uma sessão com venda encerrada e lugar livre', 'unavailable', [[{}, true]]],
+    ['uma sessão esgotada e outra com venda encerrada e lugar livre', 'unavailable', [[{}, false], [{ id: 's2' }, true]]],
+    ['só sessões sem lugar livre', 'sold_out', [[{}, false], [{ id: 's2', ...aberta }, false]]],
+    ['uma sessão com venda encerrada e outra à venda', 'available', [[{}, true], [{ id: 's2', ...aberta }, true]]],
+  ] as const)('cartão do evento com %s fica %s', async (_caso, esperado, sessoes) => {
+    const evento = event({ status: 'PUBLICADO', slug: 'ballet' });
+    const linhas = sessoes.map(([extra, disponivel]) => ({ event: evento, session: sessao(extra), location: null, disponivel }));
+    const db = publicSessionsDb([linhas, []]);
+
+    const [cartao] = await service(db).listarPublicados(agora);
+
+    expect(cartao?.availability).toBe(esperado);
+  });
+});
 
 /** Banco em memória que avalia os predicados de `eventoTiposIngresso` (inclusive nos joins). */
 function tiposDb(config: { tipos: any[]; event: any }) {

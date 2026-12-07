@@ -43,6 +43,10 @@ export class EventosService {
     if (session.salesEndsAt && now >= session.salesEndsAt) return "unavailable";
     return "available";
   }
+  /** "sold_out" só quando não há lugar livre; com lugar livre fora da janela de vendas, "unavailable". */
+  private disponibilidadeSessao(row: { session: { salesStartsAt: Date | null; salesEndsAt: Date | null }; disponivel: boolean }, now: Date): PublicEventSession["availability"] {
+    return row.disponivel ? this.salesAvailability(row.session, now) : "sold_out";
+  }
 
   private async audit(eventId: string, actor: EventoActor | undefined, action: "CRIADO" | "ATUALIZADO" | "PUBLICADO" | "PAUSADO" | "CANCELADO", resourceType: string, resourceId: string, metadata?: unknown, db: Database = this.db) {
     if (!actor?.userId || typeof (db as any).insert !== "function") return;
@@ -281,12 +285,12 @@ export class EventosService {
     const byId = new Map<string, PublicEventCard>();
     for (const row of publicados) {
       const prior = byId.get(row.event.id);
-      const disponivel = row.disponivel && this.salesAvailability(row.session, now) === "available";
+      const estado = this.disponibilidadeSessao(row, now);
       byId.set(row.event.id, {
         id: row.event.id, slug: row.event.slug, title: row.event.title, summary: row.event.summary, imageUrl: row.event.imageUrl, category: row.event.category,
         startsAt: prior?.startsAt ?? row.session.startsAt, locationName: prior?.locationName ?? row.location?.name ?? null,
         fromPriceCents: menorPrecoPadrao.get(row.event.id) ?? menorPrecoQualquer.get(row.event.id) ?? null,
-        availability: prior?.availability === "available" || disponivel ? "available" : "sold_out",
+        availability: [prior?.availability, estado].includes("available") ? "available" : [prior?.availability, estado].includes("unavailable") ? "unavailable" : "sold_out",
       });
     }
     return [...byId.values()].sort((a, b) => (a.startsAt?.getTime() ?? 0) - (b.startsAt?.getTime() ?? 0));
@@ -311,7 +315,7 @@ export class EventosService {
       id: row.session.id, startsAt: row.session.startsAt, endsAt: row.session.endsAt, status: "PUBLICADA", capacity: row.session.capacity, mapId: row.session.mapId,
       salesStartsAt: row.session.salesStartsAt, salesEndsAt: row.session.salesEndsAt,
       location: row.location ? { name: row.location.name, address: row.location.address, room: row.location.room, instructions: row.location.instructions, accessibility: row.location.accessibility } : null,
-      availability: row.disponivel && this.salesAvailability(row.session, now) === "available" ? "available" : "sold_out",
+      availability: this.disponibilidadeSessao(row, now),
       ticketTypes: publicTicketTypes, offers: [],
     }));
   }

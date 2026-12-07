@@ -80,6 +80,36 @@ describe("caminho público de ingresso", () => {
     expect(html).not.toContain("sessao/sem-mapa");
   });
 
+  it("mostra vendas encerradas, e não esgotada, quando a venda fechou com lugar livre", () => {
+    const html = renderToStaticMarkup(<SessoesEvento eventSlug="festival" agora={new Date("2026-01-01T22:30:00Z")} sessions={[
+      criarSessao({ id: "fechada", availability: "unavailable", salesEndsAt: new Date("2026-01-01T22:00:00Z") }),
+    ]} />);
+    expect(html).toContain(">Vendas encerradas<");
+    expect(html).toContain("As vendas para esta sessão foram encerradas.");
+    expect(html).not.toContain("Esgotad");
+    expect(html).not.toContain("Indisponível");
+    expect(html).not.toContain("sessao/fechada");
+  });
+
+  it("mostra vendas em breve com a data de abertura quando a venda ainda não abriu", () => {
+    const html = renderToStaticMarkup(<SessoesEvento eventSlug="festival" agora={new Date("2025-12-20T12:00:00Z")} sessions={[
+      criarSessao({ id: "futura", availability: "unavailable", salesStartsAt: new Date("2026-01-01T12:00:00Z") }),
+    ]} />);
+    expect(html).toContain(">Vendas em breve<");
+    expect(html).toContain("As vendas abrem em 01/01 às 9h.");
+    expect(html).not.toContain("Vendas encerradas");
+    expect(html).not.toContain("sessao/futura");
+  });
+
+  it("continua mostrando esgotada quando não há lugar livre, mesmo com a venda fechada", () => {
+    const html = renderToStaticMarkup(<SessoesEvento eventSlug="festival" agora={new Date("2026-01-01T22:30:00Z")} sessions={[
+      criarSessao({ id: "lotada", availability: "sold_out", salesEndsAt: new Date("2026-01-01T22:00:00Z") }),
+    ]} />);
+    expect(html).toContain(">Esgotada<");
+    expect(html).toContain("Sessão esgotada.");
+    expect(html).not.toContain("Vendas encerradas");
+  });
+
   it("leva escolher assentos do hero e da barra móvel até as sessões quando há mais de uma vendável", () => {
     const html = renderToStaticMarkup(<DetalheEvento event={evento} sessions={[
       criarSessao({ id: "indisponivel", availability: "sold_out" }),
