@@ -24,7 +24,7 @@ describe("visaoVendas", () => {
       ["Pedidos pagos", "4"], ["Ingressos vendidos", "5"], ["Cortesias", "1"], ["Lugares à venda", "12"], ["Lugares livres", "5"], ["Ocupação", "50%"],
       ["Entraram", "1"], ["Presença", "16,7%"],
     ]);
-    expect(visao.blocos.map((b) => b.titulo)).toEqual(["Por sessão", "Entradas na portaria", "Por tipo de ingresso", "Cupons e pacotes"]);
+    expect(visao.blocos.map((b) => b.titulo)).toEqual(["Por sessão", "Entradas na portaria", "Por tipo de ingresso"]);
   });
 
   it("monta o bloco por sessão", () => {
@@ -70,24 +70,19 @@ describe("visaoVendas", () => {
     expect(b.total).toEqual(["Total", "", "5", "R$ 162,00"]);
   });
 
-  it("monta o bloco de cupons com o desconto antigo", () => {
-    expect(bloco(visao, "Cupons e pacotes").linhas).toEqual([
-      ["AMIGO10", "2", "3", "R$ 53,00"],
-      ["Desconto por quantidade (regra antiga)", "1", "—", "R$ 5,00"],
-    ]);
+  it("não mostra o bloco de cupons, mesmo com cupom usado e desconto antigo", () => {
+    expect(exemploVendas.cupons.length).toBeGreaterThan(0);
+    expect(exemploVendas.descontoQuantidadeAntigo).not.toBeNull();
+    const titulos = visao.blocos.map((b) => b.titulo);
+    expect(titulos).not.toContain("Cupons e pacotes");
+    expect(JSON.stringify(visao)).not.toMatch(/AMIGO10|Desconto por quantidade/);
   });
 
-  it("mostra código e nome do cupom quando há nome", () => {
-    const r: RelatorioVendasEvento = { ...exemploVendas, descontoQuantidadeAntigo: null, cupons: [{ ...exemploVendas.cupons[0]!, nome: "Amigos da escola" }] };
-    expect(bloco(visaoVendas(r), "Cupons e pacotes").linhas).toEqual([["AMIGO10 — Amigos da escola", "2", "3", "R$ 53,00"]]);
-  });
-
-  it("sem vendas, os blocos ficam vazios com a mensagem", () => {
+  it("sem vendas, o bloco por tipo fica vazio com a mensagem", () => {
     const r: RelatorioVendasEvento = { ...exemploVendas, tiposIngresso: [], cupons: [], descontoQuantidadeAntigo: null };
     const v = visaoVendas(r);
     expect(bloco(v, "Por tipo de ingresso")).toMatchObject({ linhas: [], vazio: "Nenhuma venda até agora." });
     expect(bloco(v, "Por tipo de ingresso").total).toBeUndefined();
-    expect(bloco(v, "Cupons e pacotes")).toMatchObject({ linhas: [], vazio: "Nenhum cupom usado." });
   });
 });
 

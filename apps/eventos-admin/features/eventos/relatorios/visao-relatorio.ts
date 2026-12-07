@@ -26,15 +26,6 @@ const numero = (n: number) => String(n);
 export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
   const totalIngressos = r.tiposIngresso.reduce((soma, tipo) => soma + tipo.ingressos, 0);
   const totalValor = r.tiposIngresso.reduce((soma, tipo) => soma + tipo.valorPagoCents, 0);
-  const linhasCupons = r.cupons.map((c) => [
-    c.nome ? `${c.codigo} — ${c.nome}` : c.codigo,
-    numero(c.pedidos),
-    numero(c.ingressos),
-    formatarReais(c.descontoCents),
-  ]);
-  if (r.descontoQuantidadeAntigo) {
-    linhasCupons.push(["Desconto por quantidade (regra antiga)", numero(r.descontoQuantidadeAntigo.pedidos), "—", formatarReais(r.descontoQuantidadeAntigo.descontoCents)]);
-  }
   const sessoesComIngresso = r.sessoes.filter((s) => s.vendidos + s.cortesias > 0);
   const ingressosDoEvento = r.resumo.ingressosVendidos + r.resumo.cortesias;
 
@@ -82,12 +73,6 @@ export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
         linhas: r.tiposIngresso.map((t) => [t.nome, t.pacotes === null ? "—" : numero(t.pacotes), numero(t.ingressos), formatarReais(t.valorPagoCents)]),
         total: r.tiposIngresso.length > 0 ? ["Total", "", numero(totalIngressos), formatarReais(totalValor)] : undefined,
         vazio: "Nenhuma venda até agora.",
-      },
-      {
-        titulo: "Cupons e pacotes",
-        colunas: ["Cupom", "Pedidos", "Ingressos", "Desconto"],
-        linhas: linhasCupons,
-        vazio: "Nenhum cupom usado.",
       },
     ],
   };
