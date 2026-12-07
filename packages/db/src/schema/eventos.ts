@@ -1017,6 +1017,31 @@ export const eventoIngressos = pgTable(
 export type EventoIngresso = typeof eventoIngressos.$inferSelect;
 export type NewEventoIngresso = typeof eventoIngressos.$inferInsert;
 
+export const eventoLinksPortaria = pgTable(
+  "evento_links_portaria",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => eventos.id, { onDelete: "restrict" }),
+    criadoPor: uuid("criado_por")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    desativadoEm: timestamp("desativado_em", { withTimezone: true }),
+    desativadoPor: uuid("desativado_por").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    ...timestamps(),
+  },
+  (table) => ({
+    umAtivoPorEvento: uniqueIndex("uq_evento_links_portaria_ativo")
+      .on(table.eventId)
+      .where(sql`${table.desativadoEm} IS NULL`),
+  }),
+);
+export type EventoLinkPortaria = typeof eventoLinksPortaria.$inferSelect;
+export type NewEventoLinkPortaria = typeof eventoLinksPortaria.$inferInsert;
+
 export const eventoCheckins = pgTable(
   "evento_checkins",
   {
@@ -1031,14 +1056,22 @@ export const eventoCheckins = pgTable(
     checkedInAt: timestamp("checked_in_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    checkedInBy: uuid("checked_in_by")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
+    checkedInBy: uuid("checked_in_by").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    linkId: uuid("link_id").references(() => eventoLinksPortaria.id, {
+      onDelete: "restrict",
+    }),
+    aparelho: varchar("aparelho", { length: 64 }),
     reason: text("reason"),
     desfeitoEm: timestamp("desfeito_em", { withTimezone: true }),
     desfeitoPor: uuid("desfeito_por").references(() => users.id, {
       onDelete: "restrict",
     }),
+    desfeitoPorLinkId: uuid("desfeito_por_link_id").references(
+      () => eventoLinksPortaria.id,
+      { onDelete: "restrict" },
+    ),
     ...timestamps(),
   },
   (table) => ({

@@ -27,6 +27,7 @@ import {
   eventoCupomUsoStatusEnum,
   eventoCheckins,
   eventoCheckinResultadoEnum,
+  eventoLinksPortaria,
 } from "./eventos.js";
 
 test("expõe as entidades do módulo e mantém unicidade por sessão", () => {
@@ -294,4 +295,23 @@ test("check-ins guardam quem desfez e aceitam reentrada", () => {
   assert.doesNotMatch(migracao, /DROP|DELETE FROM|UPDATE "/i);
   const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
   assert.ok(journal.entries.some((e: { tag: string }) => e.tag === "0063_eventos_checkin_desfazer"));
+});
+
+test("link da portaria e origem das entradas", () => {
+  assert.equal(eventoCheckins.checkedInBy.notNull, false);
+  assert.equal(eventoCheckins.linkId.notNull, false);
+  assert.equal(eventoCheckins.aparelho.notNull, false);
+  assert.equal(eventoCheckins.desfeitoPorLinkId.notNull, false);
+  assert.equal(eventoLinksPortaria.eventId.notNull, true);
+  assert.equal(eventoLinksPortaria.criadoPor.notNull, true);
+  const migracao = readFileSync(join(__dirname, "../../drizzle/0064_eventos_link_portaria.sql"), "utf8");
+  assert.match(migracao, /CREATE TABLE "evento_links_portaria"/);
+  assert.match(migracao, /CREATE UNIQUE INDEX "uq_evento_links_portaria_ativo"[\s\S]*WHERE "desativado_em" IS NULL/);
+  assert.match(migracao, /ALTER COLUMN "checked_in_by" DROP NOT NULL/);
+  assert.match(migracao, /"ck_evento_checkins_origem"/);
+  assert.match(migracao, /"ck_evento_checkins_aparelho"/);
+  assert.match(migracao, /"ck_evento_checkins_desfeito"/);
+  assert.doesNotMatch(migracao, /DROP TABLE|DELETE FROM|UPDATE "/i);
+  const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
+  assert.ok(journal.entries.some((e: { tag: string }) => e.tag === "0064_eventos_link_portaria"));
 });

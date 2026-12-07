@@ -449,6 +449,13 @@
       "when": 1795014000000,
       "tag": "0063_eventos_checkin_desfazer",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795050000000,
+      "tag": "0064_eventos_link_portaria",
+      "breakpoints": true
     }
   ]
 }
