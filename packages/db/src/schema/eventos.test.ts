@@ -315,3 +315,12 @@ test("link da portaria e origem das entradas", () => {
   const journal = JSON.parse(readFileSync(join(__dirname, "../../drizzle/meta/_journal.json"), "utf8"));
   assert.ok(journal.entries.some((e: { tag: string }) => e.tag === "0064_eventos_link_portaria"));
 });
+
+test("o schema declara os CHECKs da migration 0064 do link da portaria", () => {
+  const nomes = (tabela: Parameters<typeof getTableConfig>[0]) => getTableConfig(tabela).checks.map((check) => check.name);
+  const checkins = nomes(eventoCheckins);
+  assert.ok(checkins.includes("ck_evento_checkins_origem"));
+  assert.ok(checkins.includes("ck_evento_checkins_aparelho"));
+  assert.ok(checkins.includes("ck_evento_checkins_desfeito"));
+  assert.ok(nomes(eventoLinksPortaria).includes("ck_evento_links_portaria_desativado"));
+});

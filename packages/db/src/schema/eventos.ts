@@ -1037,6 +1037,10 @@ export const eventoLinksPortaria = pgTable(
     umAtivoPorEvento: uniqueIndex("uq_evento_links_portaria_ativo")
       .on(table.eventId)
       .where(sql`${table.desativadoEm} IS NULL`),
+    desativadoConsistente: check(
+      "ck_evento_links_portaria_desativado",
+      sql`(${table.desativadoEm} IS NULL) = (${table.desativadoPor} IS NULL)`,
+    ),
   }),
 );
 export type EventoLinkPortaria = typeof eventoLinksPortaria.$inferSelect;
@@ -1079,6 +1083,18 @@ export const eventoCheckins = pgTable(
     sessionResultIdx: index("idx_evento_checkins_session_result").on(
       table.sessionId,
       table.result,
+    ),
+    origem: check(
+      "ck_evento_checkins_origem",
+      sql`(${table.checkedInBy} IS NULL) <> (${table.linkId} IS NULL)`,
+    ),
+    aparelhoDoLink: check(
+      "ck_evento_checkins_aparelho",
+      sql`(${table.linkId} IS NULL) = (${table.aparelho} IS NULL)`,
+    ),
+    desfeitoConsistente: check(
+      "ck_evento_checkins_desfeito",
+      sql`(${table.desfeitoEm} IS NULL AND ${table.desfeitoPor} IS NULL AND ${table.desfeitoPorLinkId} IS NULL) OR (${table.desfeitoEm} IS NOT NULL AND ((${table.desfeitoPor} IS NULL) <> (${table.desfeitoPorLinkId} IS NULL)))`,
     ),
   }),
 );

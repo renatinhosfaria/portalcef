@@ -38,27 +38,32 @@ export class EventosLinkPortariaService {
   async gerar(eventId: string, actor: EventoActor): Promise<RespostaLinkPortaria> {
     await this.carregarEvento(this.db, eventId, actor);
     return this.db.transaction(async (tx: DbTransaction) => {
-      await tx.execute(sql`SELECT id FROM eventos WHERE id = ${eventId} FOR UPDATE`);
-      const agora = new Date();
-      await tx
-        .update(eventoLinksPortaria)
-        .set({ desativadoEm: agora, desativadoPor: actor.userId, updatedAt: agora })
-        .where(and(eq(eventoLinksPortaria.eventId, eventId), isNull(eventoLinksPortaria.desativadoEm)));
+      await this.travarEEncerrarAtivo(tx, eventId, actor);
       await tx.insert(eventoLinksPortaria).values({ eventId, criadoPor: actor.userId });
       return { link: await this.montarLinkAtivo(tx, eventId) };
     });
   }
 
-  /** Desativa o link ativo, se houver. */
+  /** Desativa o link ativo, se houver, sob a mesma trava do "Gerar". */
   async desativar(eventId: string, actor: EventoActor): Promise<RespostaLinkPortaria> {
-    const db = this.db;
-    await this.carregarEvento(db, eventId, actor);
+    await this.carregarEvento(this.db, eventId, actor);
+    await this.db.transaction(async (tx: DbTransaction) => {
+      await this.travarEEncerrarAtivo(tx, eventId, actor);
+    });
+    return { link: null };
+  }
+
+  /**
+   * Trava a linha do evento e desativa o link ativo. FOR NO KEY UPDATE serializa quem gera ou
+   * desativa sem conflitar com o FOR KEY SHARE que as FKs tomam ao inserir pedidos do evento.
+   */
+  private async travarEEncerrarAtivo(tx: DbTransaction, eventId: string, actor: EventoActor): Promise<void> {
+    await tx.execute(sql`SELECT id FROM eventos WHERE id = ${eventId} FOR NO KEY UPDATE`);
     const agora = new Date();
-    await db
+    await tx
       .update(eventoLinksPortaria)
       .set({ desativadoEm: agora, desativadoPor: actor.userId, updatedAt: agora })
       .where(and(eq(eventoLinksPortaria.eventId, eventId), isNull(eventoLinksPortaria.desativadoEm)));
-    return { link: null };
   }
 
   /** Confere o código da portaria: assinatura, existência e validade, nessa ordem. */
