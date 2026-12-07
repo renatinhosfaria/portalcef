@@ -163,6 +163,8 @@ export interface RelatorioVendasEvento extends CabecalhoRelatorioEvento {
     lugaresAVenda: number;
     lugaresLivres: number;
     ocupacao: number; // 0 a 1
+    entraram: number;
+    presenca: number; // 0 a 1
   };
   sessoes: Array<{
     sessionId: string;
@@ -174,6 +176,8 @@ export interface RelatorioVendasEvento extends CabecalhoRelatorioEvento {
     emReserva: number;
     livres: number;
     ocupacao: number;
+    entraram: number;
+    presenca: number; // 0 a 1
   }>;
   tiposIngresso: Array<{
     ticketTypeId: string;

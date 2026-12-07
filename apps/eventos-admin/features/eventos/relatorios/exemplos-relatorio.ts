@@ -7,10 +7,10 @@ const CABECALHO = { eventId: "ev-1", titulo: "Espetáculo de Natal", geradoEm: "
 /** Resposta de exemplo da API de vendas (cenário da Tarefa 5), usada nos testes do painel. */
 export const exemploVendas: RelatorioVendasEvento = {
   ...CABECALHO,
-  resumo: { pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5 },
+  resumo: { pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5, entraram: 1, presenca: 1 / 6 },
   sessoes: [
-    { sessionId: "S1", startsAt: S1, lugaresAVenda: 6, vendidos: 4, cortesias: 0, bloqueados: 1, emReserva: 1, livres: 1, ocupacao: 4 / 6 },
-    { sessionId: "S2", startsAt: S2, lugaresAVenda: 6, vendidos: 1, cortesias: 1, bloqueados: 0, emReserva: 0, livres: 4, ocupacao: 2 / 6 },
+    { sessionId: "S1", startsAt: S1, lugaresAVenda: 6, vendidos: 4, cortesias: 0, bloqueados: 1, emReserva: 1, livres: 1, ocupacao: 4 / 6, entraram: 1, presenca: 0.25 },
+    { sessionId: "S2", startsAt: S2, lugaresAVenda: 6, vendidos: 1, cortesias: 1, bloqueados: 0, emReserva: 0, livres: 4, ocupacao: 2 / 6, entraram: 0, presenca: 0 },
   ],
   tiposIngresso: [
     { ticketTypeId: "combo", nome: "Combo 2", lugaresPorPacote: 2, ingressos: 2, pacotes: 1, valorPagoCents: 7200 },

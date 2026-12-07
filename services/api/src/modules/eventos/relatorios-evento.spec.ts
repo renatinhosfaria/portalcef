@@ -65,17 +65,43 @@ describe("montarRelatorioVendas", () => {
   it("monta o relatório de vendas do cenário", () => {
     const r = montarRelatorioVendas(cenario(), AGORA);
     expect(r).toMatchObject({ eventId: "ev-1", titulo: "Espetáculo de Natal", geradoEm: "2026-12-03T15:00:00.000Z" });
-    expect(r.resumo).toEqual({ pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5 });
+    expect(r.resumo).toEqual({ pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5, entraram: 1, presenca: 1 / 6 });
     expect(r.sessoes.map((s) => s.sessionId)).toEqual(["S1", "S2"]);
-    expect(r.sessoes[0]).toMatchObject({ startsAt: "2026-12-07T22:00:00.000Z", lugaresAVenda: 6, vendidos: 4, cortesias: 0, bloqueados: 1, emReserva: 1, livres: 1 });
+    expect(r.sessoes[0]).toMatchObject({ startsAt: "2026-12-07T22:00:00.000Z", lugaresAVenda: 6, vendidos: 4, cortesias: 0, bloqueados: 1, emReserva: 1, livres: 1, entraram: 1, presenca: 0.25 });
     expect(r.sessoes[0].ocupacao).toBeCloseTo(4 / 6);
-    expect(r.sessoes[1]).toMatchObject({ lugaresAVenda: 6, vendidos: 1, cortesias: 1, bloqueados: 0, emReserva: 0, livres: 4 });
+    expect(r.sessoes[1]).toMatchObject({ lugaresAVenda: 6, vendidos: 1, cortesias: 1, bloqueados: 0, emReserva: 0, livres: 4, entraram: 0, presenca: 0 });
     expect(r.tiposIngresso).toEqual([
       { ticketTypeId: "combo", nome: "Combo 2", lugaresPorPacote: 2, ingressos: 2, pacotes: 1, valorPagoCents: 7200 },
       { ticketTypeId: "inteira", nome: "Inteira", lugaresPorPacote: 1, ingressos: 3, pacotes: null, valorPagoCents: 9000 },
     ]);
     expect(r.cupons).toEqual([{ cupomId: "C1", codigo: "AMIGO10", nome: null, pedidos: 2, ingressos: 3, descontoCents: 5300 }]);
     expect(r.descontoQuantidadeAntigo).toEqual({ pedidos: 1, descontoCents: 500 });
+  });
+
+  it("conta como entrada o ingresso usado de venda e de cortesia, e não o emitido", () => {
+    const dados = cenario();
+    dados.ingressos.find((i) => i.orderId === "P4")!.status = "USADO"; // cortesia em S2
+    const r = montarRelatorioVendas(dados, AGORA);
+    expect(r.sessoes[1]).toMatchObject({ vendidos: 1, cortesias: 1, entraram: 1, presenca: 0.5 });
+    expect(r.resumo).toMatchObject({ entraram: 2, presenca: 2 / 6 });
+  });
+
+  it("ingressos reemitidos, revogados e cancelados não entram na conta das entradas", () => {
+    const dados = cenario();
+    dados.ingressos.push(
+      { orderId: "P1", ticketTypeId: "inteira", status: "REVOGADO" },
+      { orderId: "P1", ticketTypeId: "inteira", status: "CANCELADO" },
+    );
+    const r = montarRelatorioVendas(dados, AGORA);
+    expect(r.sessoes[0]).toMatchObject({ vendidos: 4, entraram: 1, presenca: 0.25 });
+  });
+
+  it("ingresso usado de pedido não pago não conta como entrada", () => {
+    const dados = cenario();
+    dados.ingressos.push({ orderId: "P5", ticketTypeId: "inteira", status: "USADO" }); // P5 está EXPIRADO, em S2
+    const r = montarRelatorioVendas(dados, AGORA);
+    expect(r.sessoes[1]).toMatchObject({ vendidos: 1, cortesias: 1, entraram: 0, presenca: 0 });
+    expect(r.resumo).toMatchObject({ entraram: 1, presenca: 1 / 6 });
   });
 
   it("pedido NO_SHOW conta como pago", () => {
@@ -104,10 +130,10 @@ describe("montarRelatorioVendas", () => {
     dados.ingressos.push({ orderId: "P7", ticketTypeId: "inteira", status: "EMITIDO" });
 
     const r = montarRelatorioVendas(dados, AGORA);
-    expect(r.resumo).toEqual({ pedidosPagos: 5, ingressosVendidos: 6, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5 });
+    expect(r.resumo).toEqual({ pedidosPagos: 5, ingressosVendidos: 6, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5, entraram: 1, presenca: 1 / 7 });
     expect(r.sessoes.map((s) => s.sessionId)).toEqual(["S1", "S2", "S3", "S4"]);
-    expect(r.sessoes[2]).toEqual({ sessionId: "S3", startsAt: "2026-12-09T22:00:00.000Z", lugaresAVenda: 0, vendidos: 1, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0 });
-    expect(r.sessoes[3]).toEqual({ sessionId: "S4", startsAt: "2026-12-10T22:00:00.000Z", lugaresAVenda: 0, vendidos: 0, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0 });
+    expect(r.sessoes[2]).toEqual({ sessionId: "S3", startsAt: "2026-12-09T22:00:00.000Z", lugaresAVenda: 0, vendidos: 1, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0, entraram: 0, presenca: 0 });
+    expect(r.sessoes[3]).toEqual({ sessionId: "S4", startsAt: "2026-12-10T22:00:00.000Z", lugaresAVenda: 0, vendidos: 0, cortesias: 0, bloqueados: 0, emReserva: 0, livres: 0, ocupacao: 0, entraram: 0, presenca: 0 });
   });
 
   it("evento sem vendas e com sessão sem inventário", () => {
@@ -117,13 +143,14 @@ describe("montarRelatorioVendas", () => {
       inventario: [], pedidos: [], itens: [], ingressos: [], pagamentos: [], tiposIngresso: [], cupons: [],
     };
     const r = montarRelatorioVendas(dados, AGORA);
-    expect(r.resumo).toEqual({ pedidosPagos: 0, ingressosVendidos: 0, cortesias: 0, lugaresAVenda: 0, lugaresLivres: 0, ocupacao: 0 });
+    expect(r.resumo).toEqual({ pedidosPagos: 0, ingressosVendidos: 0, cortesias: 0, lugaresAVenda: 0, lugaresLivres: 0, ocupacao: 0, entraram: 0, presenca: 0 });
     expect(r.sessoes).toHaveLength(1);
     expect(r.sessoes[0].ocupacao).toBe(0);
     expect(r.tiposIngresso).toEqual([]);
     expect(r.cupons).toEqual([]);
     expect(r.descontoQuantidadeAntigo).toBeNull();
     for (const ocupacao of [r.resumo.ocupacao, ...r.sessoes.map((s) => s.ocupacao)]) expect(Number.isFinite(ocupacao)).toBe(true);
+    for (const presenca of [r.resumo.presenca, ...r.sessoes.map((s) => s.presenca)]) expect(presenca).toBe(0);
 
     const f = montarRelatorioFinanceiro(dados, AGORA);
     expect(f.resumo).toEqual({ valorTabelaCents: 0, descontoQuantidadeCents: 0, descontoCuponsCents: 0, receitaCents: 0, estornosCents: 0, taxasCents: 0, liquidoCents: 0, liquidoProvisorio: false });

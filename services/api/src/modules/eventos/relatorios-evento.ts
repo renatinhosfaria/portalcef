@@ -28,9 +28,9 @@ type Pagamento = DadosRelatorioEvento["pagamentos"][number];
 
 const soma = (valores: number[]) => valores.reduce((total, valor) => total + valor, 0);
 
-/** Ocupação de 0 a 1; sem lugar à venda vale 0 (nunca NaN nem Infinity). */
-function calcularOcupacao(ocupados: number, lugaresAVenda: number): number {
-  return lugaresAVenda > 0 ? ocupados / lugaresAVenda : 0;
+/** Fração de 0 a 1 (ocupação, presença); com total 0 vale 0 (nunca NaN nem Infinity). */
+function fracao(parte: number, total: number): number {
+  return total > 0 ? parte / total : 0;
 }
 
 function agrupar<T>(itens: T[], chave: (item: T) => string): Map<string, T[]> {
@@ -67,6 +67,8 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
   const ingressosValidos = dados.ingressos.filter(ehIngressoValido);
   const ingressosVendidos = ingressosValidos.filter((ingresso) => idsPagos.has(ingresso.orderId));
   const ingressosCortesia = ingressosValidos.filter((ingresso) => idsCortesia.has(ingresso.orderId));
+  // Entrou na porta: ingresso válido (vendido ou cortesia) marcado USADO pelo check-in.
+  const entradas = [...ingressosVendidos, ...ingressosCortesia].filter((ingresso) => ingresso.status === "USADO");
 
   const sessoesAVenda = new Set(
     dados.sessoes.filter((sessao) => (STATUS_SESSAO_A_VENDA as readonly string[]).includes(sessao.status)).map((sessao) => sessao.id),
@@ -84,6 +86,7 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
     const lugaresAVenda = lugaresDoInventario(sessao.id, naoBloqueado);
     const vendidos = contarPorSessao(ingressosVendidos, sessao.id);
     const cortesias = contarPorSessao(ingressosCortesia, sessao.id);
+    const entraram = contarPorSessao(entradas, sessao.id);
     return {
       sessionId: sessao.id,
       startsAt: sessao.startsAt.toISOString(),
@@ -93,7 +96,9 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
       bloqueados: lugaresDoInventario(sessao.id, (s) => s === "BLOQUEADO"),
       emReserva: lugaresDoInventario(sessao.id, (s) => s === "RESERVADO"),
       livres: lugaresDoInventario(sessao.id, ehLivre),
-      ocupacao: calcularOcupacao(vendidos + cortesias, lugaresAVenda),
+      ocupacao: fracao(vendidos + cortesias, lugaresAVenda),
+      entraram,
+      presenca: fracao(entraram, vendidos + cortesias),
     };
   });
 
@@ -144,7 +149,9 @@ export function montarRelatorioVendas(dados: DadosRelatorioEvento, geradoEm: Dat
       cortesias: ingressosCortesia.length,
       lugaresAVenda,
       lugaresLivres: lugaresDoInventario(null, ehLivre),
-      ocupacao: calcularOcupacao(ocupadosAVenda, lugaresAVenda),
+      ocupacao: fracao(ocupadosAVenda, lugaresAVenda),
+      entraram: entradas.length,
+      presenca: fracao(entradas.length, ingressosVendidos.length + ingressosCortesia.length),
     },
     sessoes,
     tiposIngresso,

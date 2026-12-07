@@ -105,7 +105,7 @@ describe('Relatórios do evento com PostgreSQL real', () => {
     const dados = await servico.carregarDados({ id: base.evento.id, titulo: 'Espetáculo de Natal' });
 
     const vendas = montarRelatorioVendas(dados, AGORA);
-    expect(vendas.resumo).toEqual({ pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5 });
+    expect(vendas.resumo).toEqual({ pedidosPagos: 4, ingressosVendidos: 5, cortesias: 1, lugaresAVenda: 12, lugaresLivres: 5, ocupacao: 0.5, entraram: 1, presenca: 1 / 6 });
     expect(vendas.sessoes.map((s) => s.sessionId)).toEqual([s1.id, s2.id]);
     expect(vendas.tiposIngresso).toEqual([
       { ticketTypeId: combo.id, nome: 'Combo 2', lugaresPorPacote: 2, ingressos: 2, pacotes: 1, valorPagoCents: 7200 },
