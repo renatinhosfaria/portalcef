@@ -31,13 +31,13 @@ describe("módulo eventos", () => {
     expect(pacotePublico).toContain("3014");
     expect(configuracaoPublica).not.toMatch(/basePath\s*:/);
     expect(
-      existeNoRepositorio("apps/eventos-admin/app/inscricoes-evento/page.tsx"),
+      existeNoRepositorio("apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx"),
     ).toBe(true);
-    expect(existeNoRepositorio("apps/eventos-admin/app/page.tsx")).toBe(true);
+    expect(existeNoRepositorio("apps/eventos-admin/app/(painel)/page.tsx")).toBe(true);
     expect(lerArquivoRepositorio("apps/eventos-admin/next.config.js")).toContain(
       'basePath: "/eventos-admin"',
     );
-    expect(lerArquivoRepositorio("apps/eventos-admin/app/page.tsx")).not.toContain(
+    expect(lerArquivoRepositorio("apps/eventos-admin/app/(painel)/page.tsx")).not.toContain(
       'redirect("/eventos/inscricoes-evento")',
     );
     expect(lerArquivoRepositorio("apps/eventos-admin/package.json")).toContain(
@@ -62,7 +62,7 @@ describe("módulo eventos", () => {
       "packages/components/src/shell/module-config.ts",
     );
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
     const eventosController = lerArquivoRepositorio(
       "services/api/src/modules/evento-inscricoes/evento-inscricoes.controller.ts",
@@ -83,7 +83,7 @@ describe("módulo eventos", () => {
 
   it("exibe controles para confirmar presença no evento", () => {
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
 
     expect(eventosPage).toContain("Presentes confirmadas");
@@ -98,7 +98,7 @@ describe("módulo eventos", () => {
 
   it("exibe sorteio por brinde com histórico e elegibilidade", () => {
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
 
     expect(eventosPage).toContain("Sorteio de brindes");
@@ -113,7 +113,7 @@ describe("módulo eventos", () => {
 
   it("restaura o último sorteio e exibe seus dados de contato", () => {
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
 
     expect(eventosPage).toContain("setUltimoSorteio(data[0] ?? null)");
@@ -134,7 +134,7 @@ describe("módulo eventos", () => {
     const landing = lerArquivoRepositorio("landing-mae-por-inteiro/index.html");
     const script = lerArquivoRepositorio("landing-mae-por-inteiro/script.js");
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
 
     expect(inscricao).toContain("numeroInscricao");
@@ -152,7 +152,7 @@ describe("módulo eventos", () => {
 
   it("não exibe capacidade fixa que pode divergir do evento", () => {
     const eventosPage = lerArquivoRepositorio(
-      "apps/eventos-admin/app/inscricoes-evento/page.tsx",
+      "apps/eventos-admin/app/(painel)/inscricoes-evento/page.tsx",
     );
 
     expect(eventosPage).not.toContain("Vagas disponíveis");
