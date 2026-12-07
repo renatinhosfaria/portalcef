@@ -35,6 +35,8 @@ export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
   if (r.descontoQuantidadeAntigo) {
     linhasCupons.push(["Desconto por quantidade (regra antiga)", numero(r.descontoQuantidadeAntigo.pedidos), "—", formatarReais(r.descontoQuantidadeAntigo.descontoCents)]);
   }
+  const sessoesComIngresso = r.sessoes.filter((s) => s.vendidos + s.cortesias > 0);
+  const ingressosDoEvento = r.resumo.ingressosVendidos + r.resumo.cortesias;
 
   return {
     titulo: "Relatório de vendas",
@@ -48,6 +50,8 @@ export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
       { rotulo: "Lugares à venda", valor: numero(r.resumo.lugaresAVenda) },
       { rotulo: "Lugares livres", valor: numero(r.resumo.lugaresLivres) },
       { rotulo: "Ocupação", valor: formatarPercentual(r.resumo.ocupacao) },
+      { rotulo: "Entraram", valor: numero(r.resumo.entraram) },
+      { rotulo: "Presença", valor: formatarPercentual(r.resumo.presenca) },
     ],
     avisos: [],
     blocos: [
@@ -59,6 +63,18 @@ export function visaoVendas(r: RelatorioVendasEvento): VisaoRelatorio {
           numero(s.bloqueados), numero(s.emReserva), numero(s.livres), formatarPercentual(s.ocupacao),
         ]),
         vazio: "Nenhuma sessão.",
+      },
+      {
+        titulo: "Entradas na portaria",
+        colunas: ["Sessão", "Ingressos", "Entraram", "Não entraram", "Presença"],
+        linhas: sessoesComIngresso.map((s) => {
+          const ingressos = s.vendidos + s.cortesias;
+          return [formatarDataHora(s.startsAt), numero(ingressos), numero(s.entraram), numero(ingressos - s.entraram), formatarPercentual(s.presenca)];
+        }),
+        total: sessoesComIngresso.length > 0
+          ? ["Total", numero(ingressosDoEvento), numero(r.resumo.entraram), numero(ingressosDoEvento - r.resumo.entraram), formatarPercentual(r.resumo.presenca)]
+          : undefined,
+        vazio: "Nenhum ingresso emitido até agora.",
       },
       {
         titulo: "Por tipo de ingresso",

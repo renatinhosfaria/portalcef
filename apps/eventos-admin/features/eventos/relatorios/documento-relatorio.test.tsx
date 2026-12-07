@@ -11,6 +11,12 @@ describe("DocumentoRelatorio (biblioteca real)", () => {
     expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visaoVendas(exemploVendas)} />))).toBe("%PDF-");
   });
 
+  it("o PDF de vendas leva o bloco de entradas na portaria", () => {
+    const texto = JSON.stringify(DocumentoRelatorio({ visao: visaoVendas(exemploVendas) }));
+    expect(texto).toContain("Entradas na portaria");
+    expect(texto).toContain("Não entraram");
+  });
+
   it("gera um PDF válido do relatório financeiro", async () => {
     expect(cabecalho(await renderToBuffer(<DocumentoRelatorio visao={visaoFinanceiro(exemploFinanceiro)} />))).toBe("%PDF-");
   });

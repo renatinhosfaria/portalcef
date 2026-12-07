@@ -22,14 +22,45 @@ describe("visaoVendas", () => {
     });
     expect(visao.cartoes.map((c) => [c.rotulo, c.valor])).toEqual([
       ["Pedidos pagos", "4"], ["Ingressos vendidos", "5"], ["Cortesias", "1"], ["Lugares à venda", "12"], ["Lugares livres", "5"], ["Ocupação", "50%"],
+      ["Entraram", "1"], ["Presença", "16,7%"],
     ]);
-    expect(visao.blocos.map((b) => b.titulo)).toEqual(["Por sessão", "Por tipo de ingresso", "Cupons e pacotes"]);
+    expect(visao.blocos.map((b) => b.titulo)).toEqual(["Por sessão", "Entradas na portaria", "Por tipo de ingresso", "Cupons e pacotes"]);
   });
 
   it("monta o bloco por sessão", () => {
     const b = bloco(visao, "Por sessão");
     expect(b.colunas).toEqual(["Sessão", "À venda", "Vendidos", "Cortesias", "Bloqueados", "Em reserva", "Livres", "Ocupação"]);
     expect(b.linhas[0]).toEqual(["07/12/2026 às 19:00", "6", "4", "0", "1", "1", "1", "66,7%"]);
+  });
+
+  it("monta o bloco de entradas na portaria com total", () => {
+    const b = bloco(visao, "Entradas na portaria");
+    expect(b.colunas).toEqual(["Sessão", "Ingressos", "Entraram", "Não entraram", "Presença"]);
+    expect(b.linhas).toEqual([
+      ["07/12/2026 às 19:00", "4", "1", "3", "25%"],
+      ["08/12/2026 às 19:00", "2", "0", "2", "0%"],
+    ]);
+    expect(b.total).toEqual(["Total", "6", "1", "5", "16,7%"]);
+  });
+
+  it("sessão sem ingresso fica fora do bloco de entradas", () => {
+    const vazia = { ...exemploVendas.sessoes[0]!, sessionId: "S0", startsAt: "2026-12-06T22:00:00.000Z", vendidos: 0, cortesias: 0, entraram: 0, presenca: 0 };
+    const r: RelatorioVendasEvento = { ...exemploVendas, sessoes: [exemploVendas.sessoes[0]!, vazia, exemploVendas.sessoes[1]!] };
+    expect(bloco(visaoVendas(r), "Entradas na portaria").linhas.map((l) => l[0])).toEqual(["07/12/2026 às 19:00", "08/12/2026 às 19:00"]);
+  });
+
+  it("presença de 100% mostra zero em não entraram", () => {
+    const s = { ...exemploVendas.sessoes[0]!, entraram: 4, presenca: 1 };
+    const r: RelatorioVendasEvento = { ...exemploVendas, sessoes: [s], resumo: { ...exemploVendas.resumo, entraram: 4, presenca: 1 } };
+    expect(bloco(visaoVendas(r), "Entradas na portaria").linhas[0]).toEqual(["07/12/2026 às 19:00", "4", "4", "0", "100%"]);
+  });
+
+  it("sem ingressos, o bloco de entradas fica vazio e sem total", () => {
+    const sessoes = exemploVendas.sessoes.map((s) => ({ ...s, vendidos: 0, cortesias: 0, entraram: 0, presenca: 0 }));
+    const r: RelatorioVendasEvento = { ...exemploVendas, sessoes, resumo: { ...exemploVendas.resumo, ingressosVendidos: 0, cortesias: 0, entraram: 0, presenca: 0 } };
+    const b = bloco(visaoVendas(r), "Entradas na portaria");
+    expect(b).toMatchObject({ linhas: [], vazio: "Nenhum ingresso emitido até agora." });
+    expect(b.total).toBeUndefined();
   });
 
   it("monta o bloco por tipo com total", () => {
