@@ -1032,6 +1032,57 @@ Resposta: a cortesia cancelada, no formato da listagem.
 
 Erros: `VALIDATION_ERROR` (400), `CORTESIA_NOT_FOUND` (404), `CORTESIA_JA_UTILIZADA` (409), `EVENT_NOT_FOUND` (404), `FORBIDDEN` (400).
 
+### Eventos (admin) - Link da portaria
+
+Prefixo `/eventos/admin/:id/check-in` (`:id` é o evento). As rotas exigem `AuthGuard -> RolesGuard`, com correspondência exata de papel (`master`, `diretora_geral`, `gerente_unidade` ou `auxiliar_administrativo`). O evento precisa pertencer à escola da sessão. Há no máximo um link ativo por evento.
+
+As três rotas respondem `{ "link": LinkPortaria | null }`, com `LinkPortaria = { codigo, criadoEm, criadoPorNome, validoAte, vencido }`. O link vale até 6 horas depois do fim da última sessão aceita no check-in; `validoAte` é nulo quando o evento não tem sessão assim, e `vencido` indica que o prazo passou.
+
+#### GET `/eventos/admin/:id/check-in/link`
+
+Devolve o link ativo do evento, vencido ou não, ou `{ "link": null }` quando não há.
+
+#### POST `/eventos/admin/:id/check-in/link`
+
+Gera um link novo e desativa o ativo, se houver. Duas chamadas ao mesmo tempo são serializadas por uma trava na linha do evento.
+
+#### POST `/eventos/admin/:id/check-in/link/desativar`
+
+Desativa o link ativo, se houver, sob a mesma trava. Responde `{ "link": null }`.
+
+Erros das três rotas: `EVENT_NOT_FOUND` (404) e `FORBIDDEN` (400, escola diferente).
+
+### Eventos (público) - Check-in pela portaria
+
+Prefixo `/eventos/portaria/check-in`. Rotas sem login (`@Public`), usadas pelo link da portaria. Cada rota tem limite de 300 requisições por minuto por IP (IP real atrás do proxy).
+
+Cabeçalhos obrigatórios em todas as rotas:
+
+| Cabeçalho | Conteúdo |
+|-----------|----------|
+| `x-portaria-codigo` | Código do link, o mesmo `codigo` devolvido ao painel |
+| `x-portaria-aparelho` | Identificador do celular, no formato `^[A-Za-z0-9_-]{16,64}$` |
+
+O código é conferido antes do aparelho: assinatura, existência e validade, nessa ordem. Depois, as rotas funcionam como as de `/eventos/admin/:id/check-in`, com o evento vindo do link.
+
+| Rota | Função |
+|------|--------|
+| `GET /eventos/portaria/check-in/sessoes` | Evento e sessões disponíveis para check-in |
+| `POST /eventos/portaria/check-in/consultar` | Consulta o ingresso lido |
+| `POST /eventos/portaria/check-in/confirmar` | Confirma a entrada |
+| `POST /eventos/portaria/check-in/reentrada` | Libera reentrada |
+| `POST /eventos/portaria/check-in/entradas/:checkinId/desfazer` | Desfaz uma entrada feita por este celular |
+| `GET /eventos/portaria/check-in/minhas-entradas?sessaoId=` | Entradas registradas por este celular na sessão |
+
+Erros:
+
+| Status | Código | Quando |
+|--------|--------|--------|
+| 404 | `LINK_PORTARIA_INVALIDO` | Código ausente, com assinatura inválida ou inexistente |
+| 410 | `LINK_PORTARIA_ENCERRADO` | Link desativado ou vencido |
+| 403 | `CHECKIN_DE_OUTRO_APARELHO` | Desfazer entrada feita por outro celular ou por outro link |
+| 400 | `VALIDATION_ERROR` | Aparelho, corpo, `checkinId` ou `sessaoId` inválidos |
+
 ### Payments
 
 #### POST `/payments/webhook`
