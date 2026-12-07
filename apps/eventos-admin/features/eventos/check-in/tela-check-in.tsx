@@ -5,19 +5,13 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { normalizarNumeroIngresso } from "@essencia/shared/eventos/ingresso";
 import type { CartaoCheckin, ContagemCheckin, EntradaCheckinResumo, RespostaEntradaCheckin, SessaoCheckin } from "@essencia/shared/types";
-import {
-  classificarErroCheckin,
-  confirmarEntrada,
-  consultarIngresso,
-  desfazerEntrada,
-  liberarReentrada,
-  listarMinhasEntradas,
-  listarSessoesCheckin,
-} from "./api-check-in";
+import { classificarErroCheckin } from "./api-check-in";
 import { desbloquearAudio, tocarBipe } from "./bipe";
 import { CartaoCheckIn } from "./cartao-check-in";
+import type { ClienteCheckin } from "./cliente-check-in";
 import { criarFiltroLeitura } from "./filtro-leitura";
 import { LeitorQr } from "./leitor-qr";
+import { QuadroLinkPortaria } from "./quadro-link-portaria";
 import { SeletorSessao } from "./seletor-sessao";
 import { escolherSessaoInicial, formatarSessaoCurta } from "./sessoes-check-in";
 import { UltimasEntradas } from "./ultimas-entradas";
@@ -40,7 +34,18 @@ function useNoNavegador(): boolean {
   );
 }
 
-export function TelaCheckIn({ eventId }: { eventId: string }) {
+export type PropsTelaCheckIn =
+  | { modo: "PAINEL"; cliente: ClienteCheckin; eventId: string }
+  | { modo: "PORTARIA"; cliente: ClienteCheckin; onLinkEncerrado: () => void };
+
+export function TelaCheckIn(props: PropsTelaCheckIn) {
+  const { cliente } = props;
+  const noPainel = props.modo === "PAINEL";
+  // O aviso de link encerrado sempre usa a função mais recente, sem entrar nas dependências dos callbacks.
+  const onLinkEncerradoRef = useRef<(() => void) | null>(null);
+  onLinkEncerradoRef.current = props.modo === "PORTARIA" ? props.onLinkEncerrado : null;
+  const [nomeEvento, setNomeEvento] = useState<string | null>(null);
+  const [quadroAberto, setQuadroAberto] = useState(false);
   const [sessoes, setSessoes] = useState<SessaoCheckin[] | null>(null);
   const [sessaoId, setSessaoId] = useState<string | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -86,23 +91,32 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     setAberto(novo);
   }
 
+  /** Falhas de recarga não aparecem na tela; só login e link encerrado têm efeito. */
+  function tratarErroSilencioso(erro: unknown) {
+    const tipo = classificarErroCheckin(erro).tipo;
+    if (tipo === "LOGIN") window.location.reload();
+    else if (tipo === "LINK_ENCERRADO") onLinkEncerradoRef.current?.();
+  }
+
   const carregarSessoes = useCallback(
     async (escolher: boolean) => {
       setErroCarga(null);
       try {
-        const resposta = await listarSessoesCheckin(eventId);
+        const resposta = await cliente.listarSessoes();
         if (!montadoRef.current) return;
+        setNomeEvento(resposta.evento.nome);
         setSessoes(resposta.sessoes);
         if (escolher) escolherSessao(escolherSessaoInicial(resposta.sessoes, new Date()));
       } catch (erro) {
         if (!montadoRef.current) return;
         const classe = classificarErroCheckin(erro);
         if (classe.tipo === "LOGIN") window.location.reload();
+        else if (classe.tipo === "LINK_ENCERRADO") onLinkEncerradoRef.current?.();
         else if (classe.tipo === "SEM_ACESSO") setSemAcesso(true);
         else setErroCarga(classe.tipo === "MENSAGEM" ? classe.mensagem : "Não foi possível carregar as sessões.");
       }
     },
-    [eventId],
+    [cliente],
   );
 
   useEffect(() => {
@@ -113,13 +127,13 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     async (sessao: string) => {
       const pedido = ++listaRef.current;
       try {
-        const lista = await listarMinhasEntradas(eventId, sessao);
+        const lista = await cliente.ultimasEntradas(sessao);
         if (montadoRef.current && listaRef.current === pedido && sessaoRef.current === sessao) setEntradas(lista);
       } catch (erro) {
-        if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
+        tratarErroSilencioso(erro);
       }
     },
-    [eventId],
+    [cliente],
   );
 
   useEffect(() => {
@@ -134,11 +148,11 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   /** Busca de novo só a contagem da sessão, sem mexer no resto da tela; a falha é ignorada (menos a de login). */
   async function recarregarContagem(sessao: string) {
     try {
-      const resposta = await listarSessoesCheckin(eventId);
+      const resposta = await cliente.listarSessoes();
       const atualizada = resposta.sessoes.find((s) => s.id === sessao);
       if (montadoRef.current && atualizada) atualizarContagem(sessao, { entraram: atualizada.entraram, total: atualizada.total });
     } catch (erro) {
-      if (classificarErroCheckin(erro).tipo === "LOGIN") window.location.reload();
+      tratarErroSilencioso(erro);
     }
   }
 
@@ -166,6 +180,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   function tratarErro(erro: unknown): string | null {
     const classe = classificarErroCheckin(erro);
     if (classe.tipo === "LOGIN") window.location.reload();
+    else if (classe.tipo === "LINK_ENCERRADO") onLinkEncerradoRef.current?.();
     else if (classe.tipo === "SEM_ACESSO") setSemAcesso(true);
     else if (classe.tipo === "SESSAO_INDISPONIVEL") voltarAoSeletor();
     else if (classe.tipo === "MENSAGEM") return classe.mensagem;
@@ -183,7 +198,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     ocupadoRef.current = true;
     setConsultando(true);
     try {
-      const cartao = await consultarIngresso(eventId, { sessaoId: sessao, ...entrada });
+      const cartao = await cliente.consultar({ sessaoId: sessao, ...entrada });
       if (!vigente()) return;
       setErroNumero(null);
       setErroCartao(null);
@@ -295,7 +310,7 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
     const sessao = sessaoId;
     if (!sessao) return;
     try {
-      const { contagem } = await desfazerEntrada(eventId, entrada.id);
+      const { contagem } = await cliente.desfazer(entrada.id);
       if (!montadoRef.current || sessaoRef.current !== sessao) return;
       atualizarContagem(sessao, contagem);
       await recarregarEntradas(sessao);
@@ -305,6 +320,9 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
       switch (classe.tipo) {
         case "LOGIN":
           window.location.reload();
+          return;
+        case "LINK_ENCERRADO":
+          onLinkEncerradoRef.current?.();
           return;
         case "SESSAO_INDISPONIVEL":
           voltarAoSeletor();
@@ -380,11 +398,11 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
                     erro={erroCartao}
                     aoConfirmar={() => {
                       desbloquearAudio();
-                      void enviar((s, ingressoId) => confirmarEntrada(eventId, { sessaoId: s, ingressoId }));
+                      void enviar((s, ingressoId) => cliente.confirmar({ sessaoId: s, ingressoId }));
                     }}
                     aoLiberarReentrada={(motivo) => {
                       desbloquearAudio();
-                      void enviar((s, ingressoId) => liberarReentrada(eventId, { sessaoId: s, ingressoId, motivo }));
+                      void enviar((s, ingressoId) => cliente.reentrada({ sessaoId: s, ingressoId, motivo }));
                     }}
                     aoFechar={fecharPeloBotao}
                   />
@@ -424,7 +442,9 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
           </div>
         </form>
 
-        <UltimasEntradas entradas={entradas} aoDesfazer={desfazer} />
+        <UltimasEntradas
+          titulo={noPainel ? "Minhas últimas entradas" : "Últimas entradas deste celular"}
+          entradas={entradas} aoDesfazer={desfazer} />
       </div>
     );
   }
@@ -432,11 +452,31 @@ export function TelaCheckIn({ eventId }: { eventId: string }) {
   const camada = (
     <div data-testid="camada-check-in" className="fixed inset-0 z-50 overflow-y-auto bg-white">
       <div className="mx-auto max-w-lg space-y-4 p-4">
-        <Link href={`/eventos/${eventId}`} className="inline-flex min-h-12 items-center text-base font-semibold text-blue-800 underline">
-          Sair
-        </Link>
+        {props.modo === "PAINEL" ? (
+          <div className="flex items-center justify-between gap-3">
+            <Link href={`/eventos/${props.eventId}`} className="inline-flex min-h-12 items-center text-base font-semibold text-blue-800 underline">
+              Sair
+            </Link>
+            <button
+              type="button"
+              onClick={() => setQuadroAberto(true)}
+              className="min-h-12 rounded-lg border border-slate-400 bg-white px-4 text-base font-semibold text-slate-900"
+            >
+              Link da portaria
+            </button>
+          </div>
+        ) : (
+          nomeEvento && <p className="text-lg font-bold text-slate-900">{nomeEvento}</p>
+        )}
         {corpo()}
       </div>
+      {props.modo === "PAINEL" && quadroAberto && (
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-white">
+          <div className="mx-auto max-w-lg p-4">
+            <QuadroLinkPortaria eventId={props.eventId} aoFechar={() => setQuadroAberto(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 

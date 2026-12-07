@@ -8,9 +8,11 @@ import type { EntradaCheckinResumo } from "@essencia/shared/types";
 const BOTAO = "min-h-12 rounded-lg px-4 text-base font-semibold disabled:opacity-50";
 
 export function UltimasEntradas({
+  titulo,
   entradas,
   aoDesfazer,
 }: {
+  titulo: string;
   entradas: EntradaCheckinResumo[];
   aoDesfazer: (entrada: EntradaCheckinResumo) => Promise<void>;
 }) {
@@ -33,7 +35,7 @@ export function UltimasEntradas({
 
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-bold text-slate-900">Minhas últimas entradas</h2>
+      <h2 className="text-lg font-bold text-slate-900">{titulo}</h2>
       {entradas.length === 0 && <p className="text-sm text-slate-600">Nenhuma entrada registrada por você nesta sessão.</p>}
       <ul className="space-y-2">
         {entradas.map((entrada) => {

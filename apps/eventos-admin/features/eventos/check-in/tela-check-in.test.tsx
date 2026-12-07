@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroApiMapa } from "../conferencia/api-mapas";
 import * as api from "./api-check-in";
 import { desbloquearAudio, tocarBipe } from "./bipe";
+import { criarClientePainel, type ClienteCheckin } from "./cliente-check-in";
 import { TelaCheckIn } from "./tela-check-in";
 
 vi.mock("./api-check-in", async () => {
@@ -22,6 +23,16 @@ vi.mock("./api-check-in", async () => {
     listarMinhasEntradas: vi.fn(),
   };
 });
+vi.mock("./quadro-link-portaria", () => ({
+  QuadroLinkPortaria: ({ aoFechar }: { aoFechar: () => void }) => (
+    <div>
+      quadro do link
+      <button type="button" onClick={aoFechar}>
+        fechar quadro
+      </button>
+    </div>
+  ),
+}));
 vi.mock("./bipe", () => ({ tocarBipe: vi.fn(), desbloquearAudio: vi.fn() }));
 vi.mock("./leitor-qr", () => ({
   LeitorQr: ({ pausado, aoLer }: { pausado: boolean; aoLer: (codigo: string) => void }) => (
@@ -81,10 +92,11 @@ const entrada: EntradaCheckinResumo = {
 
 const UMA_SESSAO = [sessao("s1", "2026-12-06T22:00:00Z", "2026-12-07T01:00:00Z")];
 const mocks = vi.mocked(api);
+const clientePainel = criarClientePainel("e1");
 
 async function montar(sessoes: SessaoCheckin[] = UMA_SESSAO) {
   mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes });
-  render(<TelaCheckIn eventId="e1" />);
+  render(<TelaCheckIn modo="PAINEL" cliente={clientePainel} eventId="e1" />);
   await act(async () => {});
 }
 
@@ -244,7 +256,7 @@ describe("TelaCheckIn", () => {
 
   it("falha ao carregar sessões oferece tentar de novo", async () => {
     mocks.listarSessoesCheckin.mockRejectedValueOnce(new TypeError("x"));
-    render(<TelaCheckIn eventId="e1" />);
+    render(<TelaCheckIn modo="PAINEL" cliente={clientePainel} eventId="e1" />);
     await act(async () => {});
     expect(screen.getByText("Sem conexão. Tente de novo.")).toBeTruthy();
     mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
@@ -487,7 +499,7 @@ describe("TelaCheckIn - layout no celular", () => {
 
   it("a camada do check-in é desenhada direto no body, fora do Shell", async () => {
     mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
-    const { container } = render(<TelaCheckIn eventId="e1" />);
+    const { container } = render(<TelaCheckIn modo="PAINEL" cliente={clientePainel} eventId="e1" />);
     await act(async () => {});
     const camada = screen.getByTestId("camada-check-in");
     expect(camada.parentElement).toBe(document.body);
@@ -499,7 +511,7 @@ describe("TelaCheckIn - layout no celular", () => {
   it("renderiza no servidor e hidrata sem erro antes de passar a camada para o body", async () => {
     mocks.listarSessoesCheckin.mockResolvedValue({ evento: { id: "e1", nome: "Festa" }, sessoes: UMA_SESSAO });
     const erroConsole = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const html = renderToString(<TelaCheckIn eventId="e1" />);
+    const html = renderToString(<TelaCheckIn modo="PAINEL" cliente={clientePainel} eventId="e1" />);
     expect(html).toContain('data-testid="camada-check-in"');
     expect(html).toContain("Carregando…");
 
@@ -509,7 +521,7 @@ describe("TelaCheckIn - layout no celular", () => {
     let root!: ReturnType<typeof hydrateRoot>;
     try {
       await act(async () => {
-        root = hydrateRoot(raiz, <TelaCheckIn eventId="e1" />);
+        root = hydrateRoot(raiz, <TelaCheckIn modo="PAINEL" cliente={clientePainel} eventId="e1" />);
       });
       expect(erroConsole).not.toHaveBeenCalled();
       expect(screen.getByTestId("camada-check-in").parentElement).toBe(document.body);
@@ -617,5 +629,81 @@ describe("TelaCheckIn - áudio no iPhone", () => {
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Foi ao carro" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar reentrada" }));
     expect(desbloquearAudio).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("TelaCheckIn - modos", () => {
+  function erroLink(code: string): ErroApiMapa {
+    const erro = new ErroApiMapa("link");
+    erro.code = code;
+    return erro;
+  }
+
+  function clienteFalso(sessoes: SessaoCheckin[] = UMA_SESSAO) {
+    return {
+      listarSessoes: vi.fn().mockResolvedValue({ evento: { id: "e1", nome: "Festa da Primavera" }, sessoes }),
+      consultar: vi.fn().mockResolvedValue(cartaoValido),
+      confirmar: vi.fn(),
+      reentrada: vi.fn(),
+      desfazer: vi.fn(),
+      ultimasEntradas: vi.fn().mockResolvedValue([]),
+    } satisfies Record<keyof ClienteCheckin, unknown> as unknown as ClienteCheckin & { [K in keyof ClienteCheckin]: ReturnType<typeof vi.fn> };
+  }
+
+  it("painel: Link da portaria abre o quadro e o título da lista é o do painel", async () => {
+    await montar();
+    expect(screen.getByText("Minhas últimas entradas")).toBeTruthy();
+    expect(screen.queryByText("quadro do link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Link da portaria" }));
+    expect(screen.getByText(/quadro do link/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "fechar quadro" }));
+    expect(screen.queryByText(/quadro do link/)).toBeNull();
+  });
+
+  it("portaria: mostra o nome do evento, sem Sair e com o título do celular", async () => {
+    const cliente = clienteFalso();
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={vi.fn()} />);
+    await act(async () => {});
+    expect(screen.getByText("Festa da Primavera")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Sair" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link da portaria" })).toBeNull();
+    expect(screen.getByText("Últimas entradas deste celular")).toBeTruthy();
+  });
+
+  it("portaria: uma leitura chama cliente.consultar", async () => {
+    const cliente = clienteFalso();
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={vi.fn()} />);
+    await act(async () => {});
+    await lerQr("QR-1");
+    expect(cliente.consultar).toHaveBeenCalledWith({ sessaoId: "s1", qr: "QR-1" });
+  });
+
+  it("portaria: listarSessoes com link encerrado chama onLinkEncerrado", async () => {
+    const cliente = clienteFalso();
+    cliente.listarSessoes.mockRejectedValue(erroLink("LINK_PORTARIA_ENCERRADO"));
+    const onLinkEncerrado = vi.fn();
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={onLinkEncerrado} />);
+    await act(async () => {});
+    expect(onLinkEncerrado).toHaveBeenCalledTimes(1);
+  });
+
+  it("portaria: confirmar com link inválido chama onLinkEncerrado", async () => {
+    const cliente = clienteFalso();
+    cliente.confirmar.mockRejectedValue(erroLink("LINK_PORTARIA_INVALIDO"));
+    const onLinkEncerrado = vi.fn();
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={onLinkEncerrado} />);
+    await act(async () => {});
+    await lerQr("QR-1");
+    fireEvent.click(screen.getByRole("button", { name: /confirmar/i }));
+    await act(async () => {});
+    expect(onLinkEncerrado).toHaveBeenCalledTimes(1);
+  });
+
+  it("portaria: sem sessões mostra o aviso sem Sair", async () => {
+    const cliente = clienteFalso([]);
+    render(<TelaCheckIn modo="PORTARIA" cliente={cliente} onLinkEncerrado={vi.fn()} />);
+    await act(async () => {});
+    expect(screen.getByText("Nenhuma sessão disponível para check-in.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Sair" })).toBeNull();
   });
 });
