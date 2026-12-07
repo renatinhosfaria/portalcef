@@ -93,9 +93,11 @@ describe("QuadroLinkPortaria", () => {
     definirNavigator("clipboard", { writeText: vi.fn().mockRejectedValue(new Error("negado")) });
     vi.mocked(api.obterLinkPortaria).mockResolvedValue({ link: link() });
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Copiar link" }));
+    const campo = (await screen.findByRole("textbox")) as HTMLInputElement;
+    campo.focus();
+    campo.setSelectionRange(0, 0);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
     expect(await screen.findByText("Copie o link selecionado.")).toBeTruthy();
-    const campo = screen.getByRole("textbox") as HTMLInputElement;
     expect(campo.selectionStart).toBe(0);
     expect(campo.selectionEnd).toBe(endereco("abc123").length);
     expect(screen.queryByText("Link copiado")).toBeNull();
@@ -113,6 +115,34 @@ describe("QuadroLinkPortaria", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Compartilhar" }));
     expect(share).toHaveBeenCalledWith({ url: endereco("abc123") });
+  });
+
+  it("Compartilhar cancelado (AbortError) não mostra mensagem nenhuma", async () => {
+    const erro = new Error("cancelado");
+    erro.name = "AbortError";
+    const share = vi.fn().mockRejectedValue(erro);
+    definirNavigator("share", share);
+    vi.mocked(api.obterLinkPortaria).mockResolvedValue({ link: link() });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Compartilhar" }));
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(screen.queryByText("Copie o link selecionado.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("Compartilhar recusado por outro erro seleciona o endereço e pede para copiar à mão", async () => {
+    const erro = new Error("sem gesto");
+    erro.name = "NotAllowedError";
+    definirNavigator("share", vi.fn().mockRejectedValue(erro));
+    vi.mocked(api.obterLinkPortaria).mockResolvedValue({ link: link() });
+    montar();
+    const campo = (await screen.findByRole("textbox")) as HTMLInputElement;
+    campo.focus();
+    campo.setSelectionRange(0, 0);
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+    expect(await screen.findByText("Copie o link selecionado.")).toBeTruthy();
+    expect(campo.selectionStart).toBe(0);
+    expect(campo.selectionEnd).toBe(endereco("abc123").length);
   });
 
   it("Gerar novo link pede confirmação; Não não chama a API, Sim gera", async () => {

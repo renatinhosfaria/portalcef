@@ -55,17 +55,25 @@ export function QuadroLinkPortaria({ eventId, aoFechar }: { eventId: string; aoF
       await navigator.clipboard.writeText(endereco);
       setCopia("copiado");
     } catch {
-      campoRef.current?.focus();
-      campoRef.current?.select();
-      setCopia("manual");
+      selecionarParaCopiar(endereco);
     }
+  }
+
+  // O Safari do iOS costuma ignorar select() em input: setSelectionRange cobre esse caso.
+  function selecionarParaCopiar(endereco: string) {
+    campoRef.current?.focus();
+    campoRef.current?.select();
+    campoRef.current?.setSelectionRange(0, endereco.length);
+    setCopia("manual");
   }
 
   async function compartilhar(endereco: string) {
     try {
       await navigator.share({ url: endereco });
-    } catch {
-      // Quem cancela a folha de compartilhamento não precisa de aviso.
+    } catch (erro) {
+      // Quem cancela a folha de compartilhamento não precisa de aviso; qualquer outro erro cai na cópia à mão.
+      if (erro instanceof Error && erro.name === "AbortError") return;
+      selecionarParaCopiar(endereco);
     }
   }
 
