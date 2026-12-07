@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { carregarDadosWorkspace } from "../../../../features/eventos/workspace-sessions-integration";
-import { sessaoProntaParaSalvar } from "../../../../features/eventos/session-card-contracts";
-import { sessionValueToDraft } from "../../../../features/eventos/session-editor";
+import { carregarDadosWorkspace } from "@/features/eventos/workspace-sessions-integration";
+import { sessaoProntaParaSalvar } from "@/features/eventos/session-card-contracts";
+import { sessionValueToDraft } from "@/features/eventos/session-editor";
 
 const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 

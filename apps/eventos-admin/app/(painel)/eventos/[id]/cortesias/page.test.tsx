@@ -3,11 +3,11 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CortesiasPage from "./page";
-import { cancelarCortesia, listarCortesias, obterMapaAdmin } from "../../../../features/eventos/cortesias/api-cortesias";
+import { cancelarCortesia, listarCortesias, obterMapaAdmin } from "@/features/eventos/cortesias/api-cortesias";
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "ev-1" }) }));
-vi.mock("../../../../features/eventos/cortesias/api-cortesias", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../../features/eventos/cortesias/api-cortesias")>()), listarCortesias: vi.fn(), cancelarCortesia: vi.fn(), obterMapaAdmin: vi.fn().mockResolvedValue(null) }));
-vi.mock("../../../../features/eventos/cortesias/baixar-voucher", () => ({ compartilharVoucher: vi.fn() }));
+vi.mock("@/features/eventos/cortesias/api-cortesias", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/features/eventos/cortesias/api-cortesias")>()), listarCortesias: vi.fn(), cancelarCortesia: vi.fn(), obterMapaAdmin: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/features/eventos/cortesias/baixar-voucher", () => ({ compartilharVoucher: vi.fn() }));
 
 const AVISO_SEM_SESSAO = "Este evento ainda não tem sessão com mapa confirmado.";
 const AVISO_SEM_CORTESIA = "Nenhuma cortesia emitida neste evento";

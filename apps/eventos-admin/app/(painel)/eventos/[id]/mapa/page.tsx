@@ -15,9 +15,9 @@ import {
   publicarMapa,
   type TravaMapa,
   type VersaoMapaResumo,
-} from "../../../../features/eventos/conferencia/api-mapas";
-import { ConferenciaMapa } from "../../../../features/eventos/conferencia/conferencia-mapa";
-import { VersoesMapa } from "../../../../features/eventos/conferencia/versoes-mapa";
+} from "@/features/eventos/conferencia/api-mapas";
+import { ConferenciaMapa } from "@/features/eventos/conferencia/conferencia-mapa";
+import { VersoesMapa } from "@/features/eventos/conferencia/versoes-mapa";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });

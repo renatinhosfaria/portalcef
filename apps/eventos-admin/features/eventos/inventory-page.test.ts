@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const page = readFileSync(new URL("../../app/eventos/[id]/inventario/page.tsx", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../app/(painel)/eventos/[id]/inventario/page.tsx", import.meta.url), "utf8");
 const grid = readFileSync(new URL("./inventory-grid.tsx", import.meta.url), "utf8");
 
 describe("inventário operacional", () => {

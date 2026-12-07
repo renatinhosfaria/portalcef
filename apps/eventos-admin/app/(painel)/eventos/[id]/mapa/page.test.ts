@@ -5,12 +5,12 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MapaPage from "./page";
-import type { TravaMapa, VersaoMapaResumo } from "../../../../features/eventos/conferencia/api-mapas";
+import type { TravaMapa, VersaoMapaResumo } from "@/features/eventos/conferencia/api-mapas";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "evento-1" }), useRouter: () => ({ refresh }) }));
 vi.mock("next/font/google", () => ({ Outfit: () => ({ variable: "fonte-display" }), DM_Sans: () => ({ variable: "fonte-corpo" }) }));
-vi.mock("../../../../features/eventos/conferencia/planta-pdf", () => ({ PlantaPdf: () => React.createElement("div", { "data-testid": "planta-pdf" }) }));
+vi.mock("@/features/eventos/conferencia/planta-pdf", () => ({ PlantaPdf: () => React.createElement("div", { "data-testid": "planta-pdf" }) }));
 
 const BASE = "/eventos-admin/api/eventos/admin/evento-1";
 type Chamada = { metodo: string; caminho: string; init?: RequestInit };

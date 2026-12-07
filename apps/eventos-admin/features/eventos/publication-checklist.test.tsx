@@ -31,7 +31,7 @@ it("a página de revisão chama a publicação administrativa", async () => {
 
 it("usa a rota de revisão do shell e oferece ação para etapas pendentes", async () => {
   const { readFileSync } = await import("node:fs");
-  const route = readFileSync(new URL("../../app/eventos/[id]/revisar/page.tsx", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../../app/(painel)/eventos/[id]/revisar/page.tsx", import.meta.url), "utf8");
   const component = readFileSync(new URL("./publication-checklist.tsx", import.meta.url), "utf8");
   expect(route).toContain("EventReviewPage");
   expect(component).toContain("Revisar etapa");

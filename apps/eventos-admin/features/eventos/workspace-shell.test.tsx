@@ -85,7 +85,7 @@ describe("navegação e readiness do workspace", () => {
   });
 
   it("mantém destinos mínimos para todas as etapas navegáveis", () => {
-    const base = fileURLToPath(new URL("../../app/eventos/[id]", import.meta.url));
+    const base = fileURLToPath(new URL("../../app/(painel)/eventos/[id]", import.meta.url));
     for (const etapa of ["informacoes", "ingressos", "politicas", "alunas", "revisar"]) {
       expect(existsSync(`${base}/${etapa}/page.tsx`)).toBe(true);
     }
