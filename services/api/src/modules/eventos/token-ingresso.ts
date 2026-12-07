@@ -3,7 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 const PREFIXO_QR = "evento:";
 
-function obterSegredoQr(): string {
+export function obterSegredoQr(): string {
   const secret = process.env.EVENTOS_QR_SECRET;
   if (!secret) throw new InternalServerErrorException({ code: "EVENTOS_QR_SECRET_MISSING", message: "Configuração de ingressos indisponível" });
   return secret;
