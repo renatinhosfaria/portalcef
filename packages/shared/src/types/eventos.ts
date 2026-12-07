@@ -257,6 +257,19 @@ export interface SessaoCheckin {
   total: number;
 }
 
+/** Link avulso da portaria, sem login. */
+export interface LinkPortaria {
+  codigo: string;
+  criadoEm: string;
+  criadoPorNome: string;
+  validoAte: string | null;
+  vencido: boolean;
+}
+
+export interface RespostaLinkPortaria {
+  link: LinkPortaria | null;
+}
+
 export interface SessoesCheckin {
   evento: { id: string; nome: string };
   sessoes: SessaoCheckin[];
